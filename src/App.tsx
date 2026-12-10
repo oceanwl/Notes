@@ -35,6 +35,16 @@ export default function App() {
   >([]);
 
   useEffect(() => {
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute(
+        'content',
+        mode === 'home' ? '#020817' : '#F2F2F7',
+      );
+    }
+  }, [mode]);
+
+  useEffect(() => {
     let active = true;
     loadHomeScreenshot().then((url) => {
       if (active) setScreenshotUrl(url);

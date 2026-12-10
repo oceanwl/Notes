@@ -7,6 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -21,31 +22,32 @@ export default defineConfig(() => {
           'assets/aistudio/image_4993b619.png',
         ],
         manifest: {
-          id: '/',
+          id: './',
           name: 'Notes',
           short_name: 'Notes',
           description:
             'An iOS-style Notes PWA with an interactive Home Screen launcher, List folder, and dynamic 99-item numbered lists.',
-          theme_color: '#F2F2F7',
+          theme_color: '#020817',
           background_color: '#000000',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          orientation: 'portrait',
+          start_url: './',
+          scope: './',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: './pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: './pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: './pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
