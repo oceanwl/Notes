@@ -11,7 +11,8 @@
     padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "DM Sans", "Plus Jakarta Sans", sans-serif;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: none;
+    overscroll-behavior: none;
   }
 }
 

@@ -28,6 +28,8 @@ import {PWAInstallButton} from './PWAInstallButton';
 
 interface AdminNotesViewProps {
   notes: NoteItem[];
+  folderTitle?: string;
+  onUpdateFolderTitle?: (title: string) => void;
   screenshotUrl: string;
   calibration: HotspotCalibration;
   onBackToHome: () => void;
@@ -48,6 +50,8 @@ function formatDate(ts: number): string {
 
 export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   notes,
+  folderTitle = 'List',
+  onUpdateFolderTitle,
   screenshotUrl,
   calibration,
   onBackToHome,
@@ -434,7 +438,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
           >
             <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
-            <span>List</span>
+            <span>{folderTitle}</span>
           </button>
 
           <div className="flex items-center gap-1 pr-1">
@@ -625,7 +629,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24">
         <div className="flex items-baseline justify-between px-1 pt-1">
           <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
-            List
+            {folderTitle}
           </h1>
           <span className="text-xs font-medium text-neutral-500">
             Admin Mode

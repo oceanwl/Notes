@@ -13,10 +13,12 @@ import type {
 import {resolveNoteForUserMode} from './utils/listEngine';
 import {
   loadCalibration,
+  loadFolderTitle,
   loadHomeScreenshot,
   loadNotes,
   resetHomeScreenshot,
   saveCalibration,
+  saveFolderTitle,
   saveHomeScreenshot,
   saveNotes,
 } from './utils/storage';
@@ -24,6 +26,8 @@ import {
 export default function App() {
   const [mode, setMode] = useState<AppMode>('home');
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
+  const [folderTitle, setFolderTitle] = useState<string>(() => loadFolderTitle());
+  const [activeSecretNumber, setActiveSecretNumber] = useState<number | null>(null);
   const [screenshotUrl, setScreenshotUrl] = useState<string>(
     DEFAULT_SCREENSHOT_PATH,
   );
@@ -34,12 +38,22 @@ export default function App() {
     ResolvedNoteView[]
   >([]);
 
+  // Update status bar styling: transparent on home screen, solid opaque white on user mode & admin
   useEffect(() => {
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
       themeMeta.setAttribute(
         'content',
-        mode === 'home' ? '#020817' : '#F2F2F7',
+        mode === 'home' ? '#000000' : '#FFFFFF',
+      );
+    }
+    const statusBarMeta = document.querySelector(
+      'meta[name="apple-mobile-web-app-status-bar-style"]',
+    );
+    if (statusBarMeta) {
+      statusBarMeta.setAttribute(
+        'content',
+        mode === 'home' ? 'black-translucent' : 'default',
       );
     }
   }, [mode]);
@@ -59,7 +73,14 @@ export default function App() {
     saveNotes(next);
   };
 
+  const handleUpdateFolderTitle = (title: string) => {
+    const sanitized = title.trim() || 'List';
+    setFolderTitle(sanitized);
+    saveFolderTitle(sanitized);
+  };
+
   const handleEnterUser = (secretNumber: number | null) => {
+    setActiveSecretNumber(secretNumber);
     const resolved = notes.map((note) =>
       resolveNoteForUserMode(note, secretNumber),
     );
@@ -78,7 +99,7 @@ export default function App() {
     const next = [newNote, ...notes];
     persistNotes(next);
     setUserResolvedNotes((prev) => [
-      resolveNoteForUserMode(newNote, null),
+      resolveNoteForUserMode(newNote, activeSecretNumber),
       ...prev,
     ]);
     return id;
@@ -90,7 +111,7 @@ export default function App() {
     setUserResolvedNotes((prev) =>
       prev.map((item) =>
         item.note.id === updated.id
-          ? resolveNoteForUserMode(updated, null)
+          ? resolveNoteForUserMode(updated, activeSecretNumber)
           : item,
       ),
     );
@@ -130,9 +151,11 @@ export default function App() {
 
       {mode === 'user' && (
         <UserNotesView
+          folderTitle={folderTitle}
+          onUpdateFolderTitle={handleUpdateFolderTitle}
           resolvedNotes={userResolvedNotes}
           onBackToHome={() => setMode('home')}
-          onUpdateNormalNote={handleUpdateNote}
+          onUpdateNote={handleUpdateNote}
           onCreateNormalNote={handleCreateNote}
         />
       )}
@@ -140,6 +163,8 @@ export default function App() {
       {mode === 'admin' && (
         <AdminNotesView
           notes={notes}
+          folderTitle={folderTitle}
+          onUpdateFolderTitle={handleUpdateFolderTitle}
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           onBackToHome={() => setMode('home')}

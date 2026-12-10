@@ -65,6 +65,26 @@ export function saveCalibration(cal: HotspotCalibration): void {
   }
 }
 
+const FOLDER_TITLE_KEY = 'notes_pwa_folder_title_v1';
+
+export function loadFolderTitle(): string {
+  try {
+    const val = localStorage.getItem(FOLDER_TITLE_KEY);
+    if (val && val.trim().length > 0) return val.trim();
+  } catch {
+    // Ignore
+  }
+  return 'List';
+}
+
+export function saveFolderTitle(title: string): void {
+  try {
+    localStorage.setItem(FOLDER_TITLE_KEY, title.trim() || 'List');
+  } catch {
+    // Ignore
+  }
+}
+
 function openAssetsDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {

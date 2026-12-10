@@ -4,17 +4,20 @@ import {
   ChevronLeft,
   Search,
   Share,
+  SlidersHorizontal,
   SquarePen,
   X,
 } from 'lucide-react';
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {NoteItem, ResolvedNoteView} from '../types';
 import {getNonEmptyLines} from '../utils/listEngine';
 
 interface UserNotesViewProps {
+  folderTitle: string;
+  onUpdateFolderTitle: (title: string) => void;
   resolvedNotes: ResolvedNoteView[];
   onBackToHome: () => void;
-  onUpdateNormalNote: (note: NoteItem) => void;
+  onUpdateNote: (note: NoteItem) => void;
   onCreateNormalNote: () => string;
 }
 
@@ -51,15 +54,22 @@ function getPreviewSnippet(resolved: ResolvedNoteView): string {
 }
 
 export const UserNotesView: React.FC<UserNotesViewProps> = ({
+  folderTitle,
+  onUpdateFolderTitle,
   resolvedNotes,
   onBackToHome,
-  onUpdateNormalNote,
+  onUpdateNote,
   onCreateNormalNote,
 }) => {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'title'>('date');
   const [copied, setCopied] = useState(false);
+  const [showInterfaceModal, setShowInterfaceModal] = useState(false);
+  const [editingCustomDate, setEditingCustomDate] = useState(false);
+  const [customDateText, setCustomDateText] = useState('');
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -88,6 +98,41 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     [resolvedNotes, selectedNoteId],
   );
 
+  // PREVENT SCROLLING BEYOND TOP ON USER MODE NOTE PAGE
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !selectedNoteId) return;
+
+    let touchStartY = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches && e.touches.length > 0) {
+        touchStartY = e.touches[0].clientY;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!e.touches || e.touches.length === 0) return;
+      const currentY = e.touches[0].clientY;
+      const isPullingDown = currentY > touchStartY;
+
+      // If already at or above the top (scrollTop <= 0) and user pulls down, cancel it completely
+      if (el.scrollTop <= 0 && isPullingDown) {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+      }
+    };
+
+    el.addEventListener('touchstart', handleTouchStart, {passive: true});
+    el.addEventListener('touchmove', handleTouchMove, {passive: false});
+
+    return () => {
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [selectedNoteId]);
+
   const handleShareNote = async (resolved: ResolvedNoteView) => {
     const bodyText = resolved.isSpecial99List
       ? resolved.entries.map((e) => `${e.number}. ${e.name}`).join('\n')
@@ -112,24 +157,74 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     }
   };
 
+  // Allow in-place editing of item names on the note page
+  const handleEditItemName = (
+    note: NoteItem,
+    oldEntryName: string,
+    newEntryName: string,
+  ) => {
+    const lines = note.content.split(/\r?\n/);
+    const updatedLines = lines.map((line) => {
+      const trimmed = line.trim();
+      const hasHash =
+        /\s*#$/.test(trimmed) ||
+        /^#\s+/.test(trimmed) ||
+        /(?:^|\s)#(?:\s|$)/.test(trimmed);
+      const clean = trimmed
+        .replace(/\s*#+\s*$/, '')
+        .replace(/^#+\s+/, '')
+        .replace(/\s+#(?=\s|$)/g, '')
+        .trim();
+
+      if (clean === oldEntryName) {
+        return hasHash ? `${newEntryName.trim()} #` : newEntryName.trim();
+      }
+      return line;
+    });
+
+    onUpdateNote({
+      ...note,
+      content: updatedLines.join('\n'),
+      updatedAt: Date.now(),
+    });
+  };
+
   // PAGE 3: Individual Note Page
   if (activeResolved) {
     const {note, isSpecial99List, entries} = activeResolved;
 
     return (
-      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
-        {/* iOS Notes Sticky Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between bg-white/90 px-2 py-2 backdrop-blur-md safe-pt">
+      <div className="fixed inset-0 flex flex-col bg-white text-neutral-900 overflow-hidden select-text">
+        {/* Opaque White Status Bar Area for iOS */}
+        <div
+          className="w-full bg-white shrink-0 sticky top-0 z-50 border-b border-neutral-100/50"
+          style={{height: 'env(safe-area-inset-top, 0px)'}}
+        />
+
+        {/* iOS Notes Fixed Header with Interface & Edit Controls */}
+        <header className="sticky top-0 z-40 flex items-center justify-between bg-white px-2 py-2 border-b border-neutral-100 shrink-0">
           <button
             type="button"
-            onClick={() => setSelectedNoteId(null)}
+            onClick={() => {
+              setSelectedNoteId(null);
+              setShowInterfaceModal(false);
+            }}
             className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60 transition-opacity"
           >
             <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
-            <span>List</span>
+            <span className="truncate max-w-[140px]">{folderTitle}</span>
           </button>
 
           <div className="flex items-center gap-1 pr-1">
+            <button
+              type="button"
+              onClick={() => setShowInterfaceModal(true)}
+              aria-label="Edit headers and interface"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#D99B00] active:bg-neutral-100 transition-colors"
+            >
+              <SlidersHorizontal className="h-5 w-5" />
+            </button>
+
             <button
               type="button"
               onClick={() => handleShareNote(activeResolved)}
@@ -145,39 +240,58 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           </div>
         </header>
 
-        {/* Note Content Area */}
-        <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-20 pt-1">
-          <p className="text-center text-xs text-neutral-400">
-            {formatFullTimestamp(note.updatedAt)}
-          </p>
-
-          {isSpecial99List ? (
-            <div className="mt-4">
-              <h1 className="font-display text-[26px] font-bold leading-tight tracking-tight text-neutral-900">
-                {note.title || 'Untitled Note'}
-              </h1>
-
-              <ol className="mt-4 space-y-2 text-[17px] leading-[1.45] text-neutral-900">
-                {entries.map((entry) => (
-                  <li
-                    key={`${entry.number}-${entry.name}`}
-                    className="flex items-baseline gap-2.5"
+        {/* Note Scrollable Body - Strictly guarded against scrolling beyond top */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 w-full overflow-y-auto overscroll-none"
+          style={{
+            overscrollBehaviorY: 'none',
+            overscrollBehavior: 'none',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
+          <main className="mx-auto w-full max-w-3xl px-5 pb-24 pt-2">
+            {/* Editable Timestamp Sub-header */}
+            <div className="text-center">
+              {editingCustomDate ? (
+                <div className="inline-flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={customDateText}
+                    onChange={(e) => setCustomDateText(e.target.value)}
+                    placeholder="e.g. Today at 10:14 AM"
+                    className="rounded border border-neutral-300 px-2 py-0.5 text-xs text-neutral-800 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditingCustomDate(false)}
+                    className="text-xs font-semibold text-[#D99B00]"
                   >
-                    <span className="w-8 shrink-0 text-right font-normal text-neutral-500 tabular-nums">
-                      {entry.number}.
-                    </span>
-                    <span className="flex-1 break-words">{entry.name}</span>
-                  </li>
-                ))}
-              </ol>
+                    Done
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomDateText(formatFullTimestamp(note.updatedAt));
+                    setEditingCustomDate(true);
+                  }}
+                  title="Click to edit timestamp header"
+                  className="text-xs text-neutral-400 hover:text-neutral-700 transition-colors"
+                >
+                  {customDateText || formatFullTimestamp(note.updatedAt)}
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="mt-4 flex flex-col">
+
+            {/* Editable Note Title Header */}
+            <div className="mt-3">
               <input
                 type="text"
                 value={note.title}
                 onChange={(e) =>
-                  onUpdateNormalNote({
+                  onUpdateNote({
                     ...note,
                     title: e.target.value,
                     updatedAt: Date.now(),
@@ -186,22 +300,146 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                 placeholder="Title"
                 className="w-full bg-transparent font-display text-[26px] font-bold leading-tight tracking-tight text-neutral-900 placeholder:text-neutral-300 focus:outline-none"
               />
-              <textarea
-                value={note.content}
-                onChange={(e) =>
-                  onUpdateNormalNote({
-                    ...note,
-                    content: e.target.value,
-                    updatedAt: Date.now(),
-                  })
-                }
-                placeholder="Start writing..."
-                rows={18}
-                className="mt-3 w-full flex-1 resize-none bg-transparent text-[17px] leading-[1.55] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
-              />
             </div>
-          )}
-        </main>
+
+            {/* Note Content / 99 Special List View */}
+            {isSpecial99List ? (
+              <div className="mt-3">
+                <ol className="space-y-1.5 text-[17px] leading-[1.45] text-neutral-900">
+                  {entries.map((entry) => (
+                    <li
+                      key={`${entry.number}-${entry.name}`}
+                      className="flex items-baseline gap-2.5 group"
+                    >
+                      <span className="w-8 shrink-0 text-right font-normal text-neutral-500 tabular-nums select-none">
+                        {entry.number}.
+                      </span>
+                      <input
+                        type="text"
+                        value={entry.name}
+                        onChange={(e) =>
+                          handleEditItemName(note, entry.name, e.target.value)
+                        }
+                        className="flex-1 bg-transparent text-[17px] leading-[1.45] text-neutral-900 focus:outline-none focus:bg-amber-50/70 rounded px-1 -mx-1"
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <div className="mt-3">
+                <textarea
+                  value={note.content}
+                  onChange={(e) =>
+                    onUpdateNote({
+                      ...note,
+                      content: e.target.value,
+                      updatedAt: Date.now(),
+                    })
+                  }
+                  placeholder="Start writing..."
+                  rows={20}
+                  className="w-full flex-1 resize-none bg-transparent text-[17px] leading-[1.55] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
+                />
+              </div>
+            )}
+          </main>
+        </div>
+
+        {/* Interface & Headers Editor Sheet */}
+        {showInterfaceModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-xs p-0 sm:p-4"
+            onClick={() => setShowInterfaceModal(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+                <h3 className="font-display text-base font-semibold text-neutral-900">
+                  Edit Headers & Interface
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowInterfaceModal(false)}
+                  aria-label="Close interface editor"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1">
+                    Folder Back Button Header (currently &ldquo;{folderTitle}&rdquo;)
+                  </label>
+                  <input
+                    type="text"
+                    value={folderTitle}
+                    onChange={(e) => onUpdateFolderTitle(e.target.value)}
+                    placeholder="e.g. List, Folders, My Notes"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1">
+                    Note Title Header
+                  </label>
+                  <input
+                    type="text"
+                    value={note.title}
+                    onChange={(e) =>
+                      onUpdateNote({
+                        ...note,
+                        title: e.target.value,
+                        updatedAt: Date.now(),
+                      })
+                    }
+                    placeholder="Title"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1">
+                    Header Timestamp Display
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customDateText || formatFullTimestamp(note.updatedAt)}
+                      onChange={(e) => setCustomDateText(e.target.value)}
+                      placeholder="e.g. June 15, 2026 at 2:30 PM"
+                      className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCustomDateText(formatFullTimestamp(Date.now()))}
+                      className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+                    >
+                      Now
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-neutral-500 pt-1 leading-relaxed">
+                  Tip: You can also tap directly on any item in the note list to rename it inline.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setShowInterfaceModal(false)}
+                  className="w-full min-h-[44px] rounded-xl bg-neutral-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -209,15 +447,21 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   // PAGE 2: "List" Folder Page
   return (
     <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+      {/* Opaque White Status Bar Area for iOS */}
+      <div
+        className="w-full bg-white shrink-0 sticky top-0 z-50 border-b border-neutral-200/50"
+        style={{height: 'env(safe-area-inset-top, 0px)'}}
+      />
+
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-white px-2 py-2 border-b border-neutral-200/80 shadow-xs">
         <button
           type="button"
           onClick={onBackToHome}
           className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60 transition-opacity"
         >
           <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
-          <span>Folders</span>
+          <span>Home</span>
         </button>
 
         <button
@@ -233,9 +477,11 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
       {/* Folder Content */}
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24">
-        <h1 className="font-display px-1 pt-1 text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
-          List
-        </h1>
+        <div className="flex items-baseline justify-between px-1 pt-3">
+          <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
+            {folderTitle}
+          </h1>
+        </div>
 
         {/* iOS Search Field */}
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#E3E3EA]/90 px-3 py-2">
@@ -263,7 +509,9 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         <section className="mt-5 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
           {filteredNotes.length === 0 ? (
             <div className="px-5 py-10 text-center text-sm text-neutral-500">
-              {searchQuery ? 'No matching notes in List.' : 'No notes in List yet.'}
+              {searchQuery
+                ? `No matching notes in ${folderTitle}.`
+                : `No notes in ${folderTitle} yet.`}
             </div>
           ) : (
             <ul>
@@ -301,7 +549,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       </main>
 
       {/* Bottom iOS Notes Toolbar */}
-      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-[#F2F2F7]/90 backdrop-blur-md safe-pb">
+      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-white/95 backdrop-blur-md safe-pb">
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4">
           <div className="w-11" />
           <span className="text-xs font-normal text-neutral-600 tabular-nums">
