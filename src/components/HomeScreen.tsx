@@ -6,6 +6,7 @@ import type {HotspotCalibration} from '../types';
 interface HomeScreenProps {
   screenshotUrl: string;
   calibration: HotspotCalibration;
+  hotspots?: HomeHotspot[];
   onEnterAdmin: () => void;
   onEnterUser: (secretNumber: number | null) => void;
 }
@@ -44,6 +45,7 @@ export function applyCalibration(
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   screenshotUrl,
   calibration,
+  hotspots = HOME_HOTSPOTS,
   onEnterAdmin,
   onEnterUser,
 }) => {
@@ -136,7 +138,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Stealth invisible interactive hotspots positioned across the full screen */}
-      {HOME_HOTSPOTS.map((hotspot) => {
+      {hotspots.map((hotspot) => {
         const style = applyCalibration(hotspot, calibration);
         return (
           <button

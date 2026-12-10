@@ -221,7 +221,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         {/* Transparent status bar header: white background flows all the way to the top */}
         <header
           className="sticky top-0 z-40 flex items-center justify-between bg-white/95 px-3 pb-2.5 border-b border-neutral-100/80 shrink-0 backdrop-blur-md"
-          style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
+          style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 8mm)'}}
         >
           <button
             type="button"
@@ -489,7 +489,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       {/* Top Navigation Bar with Transparent Status Bar Padding */}
       <header
         className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/85 px-3 pb-2 border-b border-neutral-300/60 backdrop-blur-md shrink-0"
-        style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 8mm)'}}
       >
         <button
           type="button"

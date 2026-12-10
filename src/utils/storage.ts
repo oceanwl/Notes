@@ -1,8 +1,10 @@
 import {DEFAULT_NOTES, DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
+import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import type {HotspotCalibration, NoteItem} from '../types';
 
 const NOTES_KEY = 'notes_pwa_list_notes_v1';
 const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
+const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
 const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
@@ -17,6 +19,28 @@ export const DEFAULT_CALIBRATION: HotspotCalibration = {
   hitboxPadding: 0,
   individual: {},
 };
+
+export function loadHotspots(): HomeHotspot[] {
+  try {
+    const raw = localStorage.getItem(HOTSPOTS_KEY);
+    if (!raw) return HOME_HOTSPOTS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed;
+    }
+  } catch {
+    // Fallback to defaults if storage is corrupt or blocked
+  }
+  return HOME_HOTSPOTS;
+}
+
+export function saveHotspots(hotspots: HomeHotspot[]): void {
+  try {
+    localStorage.setItem(HOTSPOTS_KEY, JSON.stringify(hotspots));
+  } catch {
+    // Ignore errors
+  }
+}
 
 export function loadNotes(): NoteItem[] {
   try {

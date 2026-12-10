@@ -11,6 +11,7 @@ import {
   ListOrdered,
   Maximize2,
   Move,
+  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -20,7 +21,11 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
-import {HOME_HOTSPOTS} from '../data/hotspots';
+import {
+  HOME_HOTSPOTS,
+  type HomeHotspot,
+  type HotspotAction,
+} from '../data/hotspots';
 import type {HotspotCalibration, NoteItem} from '../types';
 import {optimizeImageForUpload} from '../utils/imageOptimizer';
 import {
@@ -38,6 +43,8 @@ interface AdminNotesViewProps {
   onUpdateFolderTitle?: (title: string) => void;
   screenshotUrl: string;
   calibration: HotspotCalibration;
+  hotspots?: HomeHotspot[];
+  onUpdateHotspots?: (hotspots: HomeHotspot[]) => void;
   onBackToHome: () => void;
   onCreateNote: () => string;
   onUpdateNote: (note: NoteItem) => void;
@@ -54,12 +61,34 @@ function formatDate(ts: number): string {
   });
 }
 
+function formatActionShort(action: HotspotAction): string {
+  if (action.type === 'digit') return action.digit;
+  if (action.type === 'admin') return 'Admin';
+  if (action.type === 'user') return 'Notes';
+  return 'AC';
+}
+
+function serializeAction(action: HotspotAction): string {
+  return action.type === 'digit' ? `digit:${action.digit}` : action.type;
+}
+
+function parseActionValue(val: string): HotspotAction {
+  if (val.startsWith('digit:')) {
+    return {type: 'digit', digit: val.slice(6)};
+  }
+  if (val === 'admin') return {type: 'admin'};
+  if (val === 'user') return {type: 'user'};
+  return {type: 'clear'};
+}
+
 export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   notes,
   folderTitle = 'List',
   onUpdateFolderTitle,
   screenshotUrl,
   calibration,
+  hotspots = HOME_HOTSPOTS,
+  onUpdateHotspots,
   onBackToHome,
   onCreateNote,
   onUpdateNote,
@@ -73,6 +102,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const [showScreenshotPanel, setShowScreenshotPanel] = useState(false);
   const [showHotspotOverlay, setShowHotspotOverlay] = useState(true);
   const [padMode, setPadMode] = useState<'move' | 'size'>('move');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('all');
+  const [showNewZoneForm, setShowNewZoneForm] = useState(false);
+  const [newZoneLabel, setNewZoneLabel] = useState('');
+  const [newZoneAction, setNewZoneAction] = useState('digit:7');
   const [showTargetPicker, setShowTargetPicker] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
@@ -80,6 +113,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationRef = useRef(calibration);
   const padModeRef = useRef(padMode);
+  const selectedZoneIdRef = useRef(selectedZoneId);
   const holdTimeoutRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
   const didRepeatRef = useRef(false);
@@ -91,6 +125,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   useEffect(() => {
     padModeRef.current = padMode;
   }, [padMode]);
+
+  useEffect(() => {
+    selectedZoneIdRef.current = selectedZoneId;
+  }, [selectedZoneId]);
 
   const stopPadHold = () => {
     if (holdTimeoutRef.current !== null) {
@@ -108,45 +146,99 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const stepCalibration = (dir: 'up' | 'down' | 'left' | 'right') => {
     const cur = calibrationRef.current;
     const mode = padModeRef.current;
+    const targetId = selectedZoneIdRef.current;
     const clamp = (val: number, min: number, max: number) =>
       Math.round(Math.min(max, Math.max(min, val)) * 100) / 100;
 
     let next: HotspotCalibration;
-    if (mode === 'move') {
-      const step = 0.5;
-      next = {
-        ...cur,
-        offsetX:
-          dir === 'left'
-            ? clamp(cur.offsetX - step, -30, 30)
-            : dir === 'right'
-              ? clamp(cur.offsetX + step, -30, 30)
-              : cur.offsetX,
-        offsetY:
-          dir === 'up'
-            ? clamp(cur.offsetY - step, -30, 30)
-            : dir === 'down'
-              ? clamp(cur.offsetY + step, -30, 30)
-              : cur.offsetY,
-      };
+    if (targetId === 'all') {
+      if (mode === 'move') {
+        const step = 0.5;
+        next = {
+          ...cur,
+          offsetX:
+            dir === 'left'
+              ? clamp(cur.offsetX - step, -40, 40)
+              : dir === 'right'
+                ? clamp(cur.offsetX + step, -40, 40)
+                : cur.offsetX,
+          offsetY:
+            dir === 'up'
+              ? clamp(cur.offsetY - step, -40, 40)
+              : dir === 'down'
+                ? clamp(cur.offsetY + step, -40, 40)
+                : cur.offsetY,
+        };
+      } else {
+        const scaleStep = 0.02;
+        next = {
+          ...cur,
+          scaleX:
+            dir === 'right'
+              ? clamp(cur.scaleX + scaleStep, 0.5, 2.0)
+              : dir === 'left'
+                ? clamp(cur.scaleX - scaleStep, 0.5, 2.0)
+                : cur.scaleX,
+          scaleY:
+            dir === 'up'
+              ? clamp(cur.scaleY + scaleStep, 0.5, 2.0)
+              : dir === 'down'
+                ? clamp(cur.scaleY - scaleStep, 0.5, 2.0)
+                : cur.scaleY,
+        };
+      }
     } else {
-      const scaleStep = 0.02;
+      const existingIndiv = cur.individual?.[targetId] ?? {
+        offsetX: 0,
+        offsetY: 0,
+        scaleX: 1,
+        scaleY: 1,
+      };
+      let updatedIndiv = existingIndiv;
+      if (mode === 'move') {
+        const step = 0.5;
+        updatedIndiv = {
+          ...existingIndiv,
+          offsetX:
+            dir === 'left'
+              ? clamp(existingIndiv.offsetX - step, -90, 90)
+              : dir === 'right'
+                ? clamp(existingIndiv.offsetX + step, -90, 90)
+                : existingIndiv.offsetX,
+          offsetY:
+            dir === 'up'
+              ? clamp(existingIndiv.offsetY - step, -90, 90)
+              : dir === 'down'
+                ? clamp(existingIndiv.offsetY + step, -90, 90)
+                : existingIndiv.offsetY,
+        };
+      } else {
+        const scaleStep = 0.03;
+        updatedIndiv = {
+          ...existingIndiv,
+          scaleX:
+            dir === 'right'
+              ? clamp(existingIndiv.scaleX + scaleStep, 0.25, 3.0)
+              : dir === 'left'
+                ? clamp(existingIndiv.scaleX - scaleStep, 0.25, 3.0)
+                : existingIndiv.scaleX,
+          scaleY:
+            dir === 'up'
+              ? clamp(existingIndiv.scaleY + scaleStep, 0.25, 3.0)
+              : dir === 'down'
+                ? clamp(existingIndiv.scaleY - scaleStep, 0.25, 3.0)
+                : existingIndiv.scaleY,
+        };
+      }
       next = {
         ...cur,
-        scaleX:
-          dir === 'right'
-            ? clamp(cur.scaleX + scaleStep, 0.5, 1.6)
-            : dir === 'left'
-              ? clamp(cur.scaleX - scaleStep, 0.5, 1.6)
-              : cur.scaleX,
-        scaleY:
-          dir === 'up'
-            ? clamp(cur.scaleY + scaleStep, 0.5, 1.6)
-            : dir === 'down'
-              ? clamp(cur.scaleY - scaleStep, 0.5, 1.6)
-              : cur.scaleY,
+        individual: {
+          ...(cur.individual ?? {}),
+          [targetId]: updatedIndiv,
+        },
       };
     }
+
     calibrationRef.current = next;
     onUpdateCalibration(next);
   };
@@ -161,6 +253,71 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         stepCalibration(dir);
       }, 85);
     }, 360);
+  };
+
+  const selectedHotspot = useMemo(
+    () =>
+      selectedZoneId === 'all'
+        ? null
+        : hotspots.find((h) => h.id === selectedZoneId) ?? null,
+    [hotspots, selectedZoneId],
+  );
+
+  const handleRenameZone = (zoneId: string, newLabel: string) => {
+    if (!onUpdateHotspots) return;
+    onUpdateHotspots(
+      hotspots.map((h) => (h.id === zoneId ? {...h, label: newLabel} : h)),
+    );
+  };
+
+  const handleChangeZoneAction = (zoneId: string, actionStr: string) => {
+    if (!onUpdateHotspots) return;
+    const action = parseActionValue(actionStr);
+    onUpdateHotspots(
+      hotspots.map((h) => (h.id === zoneId ? {...h, action} : h)),
+    );
+  };
+
+  const handleCreateNewZone = () => {
+    if (!onUpdateHotspots) return;
+    const action = parseActionValue(newZoneAction);
+    const trimmed = newZoneLabel.trim() || `Zone (${formatActionShort(action)})`;
+    const id = `custom-${Date.now().toString(36)}`;
+    const newZone: HomeHotspot = {
+      id,
+      label: trimmed,
+      leftPct: 38.25,
+      topPct: 44.5,
+      widthPct: 23.5,
+      heightPct: 11.0,
+      action,
+    };
+    onUpdateHotspots([...hotspots, newZone]);
+    setSelectedZoneId(id);
+    setNewZoneLabel('');
+    setShowNewZoneForm(false);
+    setShowHotspotOverlay(true);
+  };
+
+  const handleDeleteZone = (zoneId: string) => {
+    if (!onUpdateHotspots || hotspots.length <= 1) return;
+    onUpdateHotspots(hotspots.filter((h) => h.id !== zoneId));
+    if (calibration.individual?.[zoneId]) {
+      const nextIndiv = {...calibration.individual};
+      delete nextIndiv[zoneId];
+      onUpdateCalibration({...calibration, individual: nextIndiv});
+    }
+    setSelectedZoneId('all');
+  };
+
+  const handleResetZoneOrAll = () => {
+    if (selectedZoneId === 'all') {
+      onUpdateCalibration(DEFAULT_CALIBRATION);
+    } else {
+      const nextIndiv = {...(calibration.individual ?? {})};
+      delete nextIndiv[selectedZoneId];
+      onUpdateCalibration({...calibration, individual: nextIndiv});
+    }
   };
 
   const filteredNotes = useMemo(() => {
@@ -255,32 +412,124 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         <main className="mx-auto w-full max-w-4xl flex-1 space-y-5 px-3 sm:px-4 py-4 pb-16">
           {/* App Mapping Preview + Singular Direction Pad together to avoid scrolling */}
           <section className="rounded-2xl bg-white p-3.5 sm:p-5 shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display flex items-center gap-1.5 text-[15px] sm:text-base font-semibold text-neutral-900">
                 <SlidersHorizontal className="h-4 w-4 text-neutral-500" />
                 <span>App Mapping &amp; Tap Zone Pad</span>
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                {onUpdateHotspots && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewZoneForm((v) => !v)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-neutral-900 px-2.5 text-xs font-semibold text-white hover:bg-neutral-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New Zone</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowHotspotOverlay((v) => !v)}
                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  <span>{showHotspotOverlay ? 'Hide Zones' : 'Show Zones'}</span>
+                  <span>{showHotspotOverlay ? 'Hide' : 'Show'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => onUpdateCalibration(DEFAULT_CALIBRATION)}
+                  onClick={handleResetZoneOrAll}
                   className="min-h-[34px] px-2 text-xs font-semibold text-[#D99B00] hover:underline"
                 >
-                  Reset
+                  {selectedZoneId === 'all' ? 'Reset All' : 'Reset Zone'}
                 </button>
               </div>
             </div>
 
+            {/* Target Selector Row: All Zones vs Individual Touch Zone */}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Select touch zone to adjust"
+                value={selectedZoneId}
+                onChange={(e) => setSelectedZoneId(e.target.value)}
+                className="flex-1 min-w-[180px] rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] font-medium text-neutral-900 focus:border-amber-400 focus:outline-none"
+              >
+                <option value="all">All Zones (Global Alignment)</option>
+                {hotspots.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.label} [{formatActionShort(h.action)}]
+                  </option>
+                ))}
+              </select>
+
+              {selectedZoneId !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedZoneId('all')}
+                  className="rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                >
+                  All Zones
+                </button>
+              )}
+            </div>
+
+            {/* Inline Create New Touch Zone Form */}
+            {showNewZoneForm && onUpdateHotspots && (
+              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-amber-900">
+                    Create New Touch Zone
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewZoneForm(false)}
+                    aria-label="Close new zone form"
+                    className="text-amber-700 hover:text-amber-900"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                  <input
+                    type="text"
+                    value={newZoneLabel}
+                    onChange={(e) => setNewZoneLabel(e.target.value)}
+                    placeholder="Zone name (e.g. Messages, Safari)"
+                    className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                  <select
+                    aria-label="New zone action"
+                    value={newZoneAction}
+                    onChange={(e) => setNewZoneAction(e.target.value)}
+                    className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="digit:0">Digit 0</option>
+                    <option value="digit:1">Digit 1</option>
+                    <option value="digit:2">Digit 2</option>
+                    <option value="digit:3">Digit 3</option>
+                    <option value="digit:4">Digit 4</option>
+                    <option value="digit:5">Digit 5</option>
+                    <option value="digit:6">Digit 6</option>
+                    <option value="digit:7">Digit 7</option>
+                    <option value="digit:8">Digit 8</option>
+                    <option value="digit:9">Digit 9</option>
+                    <option value="user">Notes (User Mode)</option>
+                    <option value="admin">QR / Admin</option>
+                    <option value="clear">Clear (AC)</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleCreateNewZone}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                  >
+                    Add Zone
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-center gap-3 sm:gap-8">
-              {/* App Mapping Preview */}
+              {/* App Mapping Preview (tap any zone to select it individually) */}
               <div className="w-[156px] sm:w-[220px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-md">
                 <div className="relative aspect-[471/1024] w-full overflow-hidden">
                   <img
@@ -290,23 +539,31 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     className="h-full w-full object-fill"
                   />
                   {showHotspotOverlay &&
-                    HOME_HOTSPOTS.map((hotspot) => {
+                    hotspots.map((hotspot) => {
                       const style = applyCalibration(hotspot, calibration);
+                      const isSelected = selectedZoneId === hotspot.id;
+                      const isDimmed =
+                        selectedZoneId !== 'all' && !isSelected;
                       const isSpecial =
                         hotspot.action.type === 'admin' ||
                         hotspot.action.type === 'user' ||
                         hotspot.action.type === 'clear';
                       return (
-                        <div
+                        <button
                           key={hotspot.id}
+                          type="button"
+                          onClick={() => setSelectedZoneId(hotspot.id)}
+                          title={`Select ${hotspot.label}`}
                           style={style}
-                          className={`pointer-events-none absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[9px] font-bold leading-none text-white ${
-                            isSpecial
-                              ? 'border-amber-400 bg-amber-500/35'
-                              : 'border-sky-400 bg-sky-500/30'
+                          className={`absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[9px] font-bold leading-none text-white transition ${
+                            isSelected
+                              ? 'z-20 border-emerald-300 bg-emerald-500/50 ring-2 ring-white shadow-md'
+                              : isSpecial
+                                ? `border-amber-400 bg-amber-500/35 ${isDimmed ? 'opacity-45' : ''}`
+                                : `border-sky-400 bg-sky-500/30 ${isDimmed ? 'opacity-45' : ''}`
                           }`}
                         >
-                          <span className="rounded bg-black/75 px-1 py-0.5 text-center">
+                          <span className="rounded bg-black/75 px-1 py-0.5 text-center truncate max-w-full">
                             {hotspot.action.type === 'digit'
                               ? hotspot.action.digit
                               : hotspot.action.type === 'admin'
@@ -315,27 +572,32 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                   ? 'NOTES'
                                   : 'AC'}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                 </div>
               </div>
 
               {/* Singular Direction Pad right beside the App Mapping */}
-              <div className="flex flex-col items-center gap-2.5 select-none">
-                <div
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    padMode === 'move'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-sky-100 text-sky-800'
-                  }`}
-                >
-                  {padMode === 'move' ? (
-                    <Move className="h-3 w-3" />
-                  ) : (
-                    <Maximize2 className="h-3 w-3" />
-                  )}
-                  <span>{padMode === 'move' ? 'Move Mode' : 'Size Mode'}</span>
+              <div className="flex flex-col items-center gap-2 select-none">
+                <div className="text-center">
+                  <div
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      padMode === 'move'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-sky-100 text-sky-800'
+                    }`}
+                  >
+                    {padMode === 'move' ? (
+                      <Move className="h-3 w-3" />
+                    ) : (
+                      <Maximize2 className="h-3 w-3" />
+                    )}
+                    <span>{padMode === 'move' ? 'Move Mode' : 'Size Mode'}</span>
+                  </div>
+                  <p className="mt-1 max-w-[144px] truncate text-[11px] font-medium text-neutral-600">
+                    {selectedHotspot ? selectedHotspot.label : 'All Zones'}
+                  </p>
                 </div>
 
                 {/* 3x3 D-Pad */}
@@ -448,18 +710,92 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
                 <p className="max-w-[146px] text-center text-[11px] leading-tight text-neutral-500">
                   {padMode === 'move'
-                    ? 'Tap arrows to shift. Tap center to resize.'
+                    ? 'Tap preview zone to isolate. Center toggles Resize.'
                     : 'Up/Right = larger. Down/Left = smaller.'}
                 </p>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-[11px] text-neutral-600 tabular-nums text-center">
-                  <span>X: {calibration.offsetX.toFixed(1)}%</span>
-                  <span>Y: {calibration.offsetY.toFixed(1)}%</span>
-                  <span>W: {calibration.scaleX.toFixed(2)}x</span>
-                  <span>H: {calibration.scaleY.toFixed(2)}x</span>
-                </div>
+                {(() => {
+                  const activeVals = selectedHotspot
+                    ? (calibration.individual?.[selectedHotspot.id] ?? {
+                        offsetX: 0,
+                        offsetY: 0,
+                        scaleX: 1,
+                        scaleY: 1,
+                      })
+                    : calibration;
+                  return (
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-[11px] text-neutral-600 tabular-nums text-center">
+                      <span>X: {activeVals.offsetX.toFixed(1)}%</span>
+                      <span>Y: {activeVals.offsetY.toFixed(1)}%</span>
+                      <span>W: {activeVals.scaleX.toFixed(2)}x</span>
+                      <span>H: {activeVals.scaleY.toFixed(2)}x</span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
+
+            {/* Selected Touch Zone Rename & Function Controls right below the pad */}
+            {selectedHotspot && onUpdateHotspots && (
+              <div className="mt-3.5 border-t border-neutral-100 pt-3 flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-[150px]">
+                  <label className="block text-[11px] font-medium text-neutral-500 mb-1">
+                    Rename Touch Zone
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedHotspot.label}
+                    onChange={(e) =>
+                      handleRenameZone(selectedHotspot.id, e.target.value)
+                    }
+                    placeholder="Touch zone name"
+                    className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="min-w-[120px]">
+                  <label className="block text-[11px] font-medium text-neutral-500 mb-1">
+                    Action / Value
+                  </label>
+                  <select
+                    aria-label="Touch zone action"
+                    value={serializeAction(selectedHotspot.action)}
+                    onChange={(e) =>
+                      handleChangeZoneAction(selectedHotspot.id, e.target.value)
+                    }
+                    className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="digit:0">Digit 0</option>
+                    <option value="digit:1">Digit 1</option>
+                    <option value="digit:2">Digit 2</option>
+                    <option value="digit:3">Digit 3</option>
+                    <option value="digit:4">Digit 4</option>
+                    <option value="digit:5">Digit 5</option>
+                    <option value="digit:6">Digit 6</option>
+                    <option value="digit:7">Digit 7</option>
+                    <option value="digit:8">Digit 8</option>
+                    <option value="digit:9">Digit 9</option>
+                    <option value="user">Notes (User)</option>
+                    <option value="admin">Admin</option>
+                    <option value="clear">Clear (AC)</option>
+                  </select>
+                </div>
+
+                {hotspots.length > 1 && (
+                  <div className="self-end">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteZone(selectedHotspot.id)}
+                      aria-label={`Delete ${selectedHotspot.label}`}
+                      className="flex h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
 
           <div className="space-y-5">
@@ -517,61 +853,47 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             </section>
 
               <section className="rounded-2xl bg-white p-5">
-                <h2 className="font-display text-lg font-semibold text-neutral-900">
-                  Home Screen Key Map
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-semibold text-neutral-900">
+                    Home Screen Key Map
+                  </h2>
+                  {onUpdateHotspots && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateHotspots(HOME_HOTSPOTS);
+                        setSelectedZoneId('all');
+                      }}
+                      className="text-xs font-medium text-[#D99B00] hover:underline"
+                    >
+                      Restore Default Zones
+                    </button>
+                  )}
+                </div>
                 <p className="mt-1 text-sm text-neutral-600">
-                  Tap 2 digit apps in sequence, then tap Notes to enter User Mode. Tap Settings anytime to clear (AC).
+                  Tap 2 digit apps in sequence, then tap Notes to enter User Mode. Tap any zone below to rename or adjust it.
                 </p>
                 <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Facebook</span>
-                    <span className="font-semibold tabular-nums">1</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">LinkedIn</span>
-                    <span className="font-semibold tabular-nums">2</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Photos</span>
-                    <span className="font-semibold tabular-nums">3</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">WhatsApp</span>
-                    <span className="font-semibold tabular-nums">4</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">YouTube</span>
-                    <span className="font-semibold tabular-nums">5</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Google Maps</span>
-                    <span className="font-semibold tabular-nums">6</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Google</span>
-                    <span className="font-semibold tabular-nums">1</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Camera</span>
-                    <span className="font-semibold tabular-nums">2</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Music</span>
-                    <span className="font-semibold tabular-nums">3</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Instagram</span>
-                    <span className="font-semibold tabular-nums">0</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">Settings</span>
-                    <span className="font-semibold">AC</span>
-                  </div>
-                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
-                    <span className="text-neutral-600">QR Code</span>
-                    <span className="font-semibold">Admin</span>
-                  </div>
+                  {hotspots.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedZoneId(h.id);
+                        window.scrollTo({top: 0, behavior: 'smooth'});
+                      }}
+                      className={`flex justify-between border-b border-neutral-100 py-1.5 text-left transition-colors hover:bg-neutral-50 rounded px-1 ${
+                        selectedZoneId === h.id ? 'bg-amber-50/70' : ''
+                      }`}
+                    >
+                      <span className="truncate pr-2 text-neutral-600">
+                        {h.label}
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {formatActionShort(h.action)}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </section>
           </div>

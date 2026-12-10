@@ -4,6 +4,7 @@ import {HomeScreen} from './components/HomeScreen';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {UserNotesView} from './components/UserNotesView';
 import {DEFAULT_SCREENSHOT_PATH} from './data/defaultNotes';
+import type {HomeHotspot} from './data/hotspots';
 import type {
   AppMode,
   HotspotCalibration,
@@ -15,11 +16,13 @@ import {
   loadCalibration,
   loadFolderTitle,
   loadHomeScreenshot,
+  loadHotspots,
   loadNotes,
   resetHomeScreenshot,
   saveCalibration,
   saveFolderTitle,
   saveHomeScreenshot,
+  saveHotspots,
   saveNotes,
 } from './utils/storage';
 
@@ -34,6 +37,7 @@ export default function App() {
   const [calibration, setCalibration] = useState<HotspotCalibration>(() =>
     loadCalibration(),
   );
+  const [hotspots, setHotspots] = useState<HomeHotspot[]>(() => loadHotspots());
   const [userResolvedNotes, setUserResolvedNotes] = useState<
     ResolvedNoteView[]
   >([]);
@@ -137,12 +141,18 @@ export default function App() {
     saveCalibration(cal);
   };
 
+  const handleUpdateHotspots = (next: HomeHotspot[]) => {
+    setHotspots(next);
+    saveHotspots(next);
+  };
+
   return (
     <>
       {mode === 'home' && (
         <HomeScreen
           screenshotUrl={screenshotUrl}
           calibration={calibration}
+          hotspots={hotspots}
           onEnterAdmin={() => setMode('admin')}
           onEnterUser={handleEnterUser}
         />
@@ -166,6 +176,8 @@ export default function App() {
           onUpdateFolderTitle={handleUpdateFolderTitle}
           screenshotUrl={screenshotUrl}
           calibration={calibration}
+          hotspots={hotspots}
+          onUpdateHotspots={handleUpdateHotspots}
           onBackToHome={() => setMode('home')}
           onCreateNote={handleCreateNote}
           onUpdateNote={handleUpdateNote}
