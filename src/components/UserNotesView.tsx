@@ -274,7 +274,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           <main
             className="mx-auto w-full max-w-3xl px-5 bg-white"
             style={{
-              paddingTop: 'calc(12px + 3mm)',
+              paddingTop: 'calc(1.25rem + 5mm)',
               paddingBottom: 'max(env(safe-area-inset-bottom), 28px)',
             }}
           >
@@ -329,16 +329,16 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
               />
             </div>
 
-            {/* Note Content / 99 Special List View - Seamless line flow matching regular notes without dividing borders */}
+            {/* Note Content / 99 Special List View - Big, High-Legibility Font Sizes */}
             {isSpecial99List ? (
               <div className="mt-4">
-                <ol className="space-y-1">
+                <ol className="space-y-2">
                   {entries.map((entry) => (
                     <li
                       key={`${entry.number}-${entry.name}`}
-                      className="flex items-baseline gap-2.5 py-0.5"
+                      className="flex items-baseline gap-3 py-1.5"
                     >
-                      <span className="w-11 shrink-0 text-right font-normal text-[23px] sm:text-[25px] text-neutral-800 tabular-nums select-none leading-[1.6]">
+                      <span className="w-12 shrink-0 text-right font-bold text-[24px] sm:text-[26px] text-neutral-400 tabular-nums select-none">
                         {entry.number}.
                       </span>
                       <input
@@ -347,7 +347,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                         onChange={(e) =>
                           handleEditItemName(note, entry.name, e.target.value)
                         }
-                        className="flex-1 bg-transparent text-[23px] sm:text-[25px] font-normal leading-[1.6] text-neutral-800 focus:outline-none focus:bg-amber-50/50 rounded px-1 -mx-1"
+                        className="flex-1 bg-transparent text-[23px] sm:text-[25px] font-medium leading-[1.6] text-neutral-900 focus:outline-none focus:bg-amber-50/70 rounded px-1.5 -mx-1.5"
                       />
                     </li>
                   ))}
@@ -366,7 +366,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                   }
                   placeholder="Start writing..."
                   rows={20}
-                  className="w-full flex-1 resize-none bg-transparent text-[23px] sm:text-[25px] font-normal leading-[1.6] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
+                  className="w-full flex-1 resize-none bg-transparent text-[23px] sm:text-[25px] leading-[1.6] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
                 />
               </div>
             )}
@@ -515,7 +515,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       <div className="flex-1 w-full overflow-y-auto bg-[#F2F2F7]">
         <main
           className="mx-auto w-full max-w-3xl px-4 pb-28"
-          style={{paddingTop: 'calc(8px + 3mm)'}}
+          style={{paddingTop: 'calc(1.25rem + 5mm)'}}
         >
           <div className="flex items-baseline justify-between px-1 pt-2">
             <h1 className="font-display text-[40px] sm:text-[44px] font-black leading-tight tracking-tight text-neutral-900">
