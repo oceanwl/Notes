@@ -1,0 +1,153 @@
+import {DEFAULT_NOTES, DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
+import type {HotspotCalibration, NoteItem} from '../types';
+
+const NOTES_KEY = 'notes_pwa_list_notes_v1';
+const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
+const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
+
+const DB_NAME = 'notes_pwa_assets_db';
+const STORE_NAME = 'assets';
+const SCREENSHOT_RECORD_KEY = 'homescreen_screenshot';
+
+export const DEFAULT_CALIBRATION: HotspotCalibration = {
+  offsetX: 0,
+  offsetY: 0,
+  scaleX: 1,
+  scaleY: 1,
+};
+
+export function loadNotes(): NoteItem[] {
+  try {
+    const raw = localStorage.getItem(NOTES_KEY);
+    if (!raw) {
+      localStorage.setItem(NOTES_KEY, JSON.stringify(DEFAULT_NOTES));
+      return DEFAULT_NOTES;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Fallback to defaults if storage is corrupt or blocked
+  }
+  return DEFAULT_NOTES;
+}
+
+export function saveNotes(notes: NoteItem[]): void {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function loadCalibration(): HotspotCalibration {
+  try {
+    const raw = localStorage.getItem(CALIBRATION_KEY);
+    if (!raw) return DEFAULT_CALIBRATION;
+    const parsed = JSON.parse(raw);
+    return {
+      offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
+      offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
+      scaleX: typeof parsed.scaleX === 'number' ? parsed.scaleX : 1,
+      scaleY: typeof parsed.scaleY === 'number' ? parsed.scaleY : 1,
+    };
+  } catch {
+    return DEFAULT_CALIBRATION;
+  }
+}
+
+export function saveCalibration(cal: HotspotCalibration): void {
+  try {
+    localStorage.setItem(CALIBRATION_KEY, JSON.stringify(cal));
+  } catch {
+    // Ignore errors
+  }
+}
+
+function openAssetsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function loadHomeScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    const result = await new Promise<string | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (result) return result;
+  } catch {
+    // Try localStorage fallback
+  }
+
+  try {
+    const fallback = localStorage.getItem(SCREENSHOT_FALLBACK_KEY);
+    if (fallback) return fallback;
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_SCREENSHOT_PATH;
+}
+
+export async function saveHomeScreenshot(dataUrl: string): Promise<void> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(dataUrl, SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return;
+  } catch {
+    // Fallback to localStorage for smaller images
+    try {
+      localStorage.setItem(SCREENSHOT_FALLBACK_KEY, dataUrl);
+    } catch {
+      throw new Error('Could not store screenshot locally (storage quota exceeded).');
+    }
+  }
+}
+
+export async function resetHomeScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+
+  try {
+    localStorage.removeItem(SCREENSHOT_FALLBACK_KEY);
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_SCREENSHOT_PATH;
+}

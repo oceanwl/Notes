@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="headerGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE055"/>
+      <stop offset="100%" stop-color="#F5C328"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="512" height="512" rx="112" ry="112"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <!-- Paper background -->
+    <rect width="512" height="512" fill="#FFFFFF"/>
+    <!-- Yellow notepad top bar -->
+    <rect width="512" height="132" fill="url(#headerGrad)"/>
+    <!-- Subtle shadow below yellow header -->
+    <rect y="132" width="512" height="5" fill="#E5E5EA"/>
+    <!-- Perforation dots -->
+    <g fill="#C6C6CC">
+      <circle cx="44" cy="154" r="4"/>
+      <circle cx="80" cy="154" r="4"/>
+      <circle cx="116" cy="154" r="4"/>
+      <circle cx="152" cy="154" r="4"/>
+      <circle cx="188" cy="154" r="4"/>
+      <circle cx="224" cy="154" r="4"/>
+      <circle cx="260" cy="154" r="4"/>
+      <circle cx="296" cy="154" r="4"/>
+      <circle cx="332" cy="154" r="4"/>
+      <circle cx="368" cy="154" r="4"/>
+      <circle cx="404" cy="154" r="4"/>
+      <circle cx="440" cy="154" r="4"/>
+      <circle cx="476" cy="154" r="4"/>
+    </g>
+    <!-- Ruled lines -->
+    <rect x="0" y="236" width="512" height="4" fill="#D1D1D6"/>
+    <rect x="0" y="328" width="512" height="4" fill="#D1D1D6"/>
+    <rect x="0" y="420" width="512" height="4" fill="#D1D1D6"/>
+  </g>
+</svg>

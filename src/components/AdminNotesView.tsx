@@ -1,0 +1,740 @@
+import {
+  CheckCircle2,
+  ChevronLeft,
+  Eye,
+  Hash,
+  ImagePlus,
+  ListOrdered,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  SquarePen,
+  Trash2,
+  X,
+} from 'lucide-react';
+import React, {useMemo, useRef, useState} from 'react';
+import {HOME_HOTSPOTS} from '../data/hotspots';
+import type {HotspotCalibration, NoteItem} from '../types';
+import {
+  analyzeNoteLines,
+  build99Template,
+  getNonEmptyLines,
+} from '../utils/listEngine';
+import {DEFAULT_CALIBRATION} from '../utils/storage';
+import {applyCalibration} from './HomeScreen';
+import {PWAInstallButton} from './PWAInstallButton';
+
+interface AdminNotesViewProps {
+  notes: NoteItem[];
+  screenshotUrl: string;
+  calibration: HotspotCalibration;
+  onBackToHome: () => void;
+  onCreateNote: () => string;
+  onUpdateNote: (note: NoteItem) => void;
+  onDeleteNote: (id: string) => void;
+  onUploadScreenshot: (dataUrl: string) => Promise<void>;
+  onResetScreenshot: () => Promise<void>;
+  onUpdateCalibration: (cal: HotspotCalibration) => void;
+}
+
+function formatDate(ts: number): string {
+  return new Date(ts).toLocaleDateString([], {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
+  notes,
+  screenshotUrl,
+  calibration,
+  onBackToHome,
+  onCreateNote,
+  onUpdateNote,
+  onDeleteNote,
+  onUploadScreenshot,
+  onResetScreenshot,
+  onUpdateCalibration,
+}) => {
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showScreenshotPanel, setShowScreenshotPanel] = useState(false);
+  const [showHotspotOverlay, setShowHotspotOverlay] = useState(true);
+  const [showTargetPicker, setShowTargetPicker] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isSavingImage, setIsSavingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const filteredNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = notes.filter((n) => {
+      if (!q) return true;
+      return (
+        n.title.toLowerCase().includes(q) ||
+        n.content.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [notes, searchQuery]);
+
+  const activeNote = useMemo(
+    () => notes.find((n) => n.id === selectedNoteId) ?? null,
+    [notes, selectedNoteId],
+  );
+
+  const activeAnalysis = useMemo(
+    () => (activeNote ? analyzeNoteLines(activeNote.content) : null),
+    [activeNote],
+  );
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Please select a PNG, JPG, or WebP screenshot image.');
+      return;
+    }
+
+    setIsSavingImage(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        if (typeof reader.result === 'string') {
+          await onUploadScreenshot(reader.result);
+        }
+      } catch (err) {
+        setUploadError(
+          err instanceof Error ? err.message : 'Failed to save screenshot.',
+        );
+      } finally {
+        setIsSavingImage(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      }
+    };
+    reader.onerror = () => {
+      setIsSavingImage(false);
+      setUploadError('Could not read the selected image file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSetTargetLine = (note: NoteItem, targetIndex: number) => {
+    const lines = getNonEmptyLines(note.content);
+    const updated = lines.map((line, idx) => {
+      const stripped = line
+        .replace(/\s*#+\s*$/, '')
+        .replace(/^#+\s+/, '')
+        .replace(/\s+#(?=\s|$)/g, '')
+        .trim();
+      return idx === targetIndex ? `${stripped} #` : stripped;
+    });
+
+    onUpdateNote({
+      ...note,
+      content: updated.join('\n'),
+      updatedAt: Date.now(),
+    });
+    setShowTargetPicker(false);
+  };
+
+  // SCREENSHOT & CALIBRATION SETTINGS PANEL
+  if (showScreenshotPanel) {
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-200/80 bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
+          <button
+            type="button"
+            onClick={() => setShowScreenshotPanel(false)}
+            className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
+          >
+            <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
+            <span>List</span>
+          </button>
+          <span className="text-[16px] font-semibold text-neutral-900">
+            Home Screen Setup
+          </span>
+          <div className="w-16" />
+        </header>
+
+        <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 pb-16">
+          <div className="grid gap-6 lg:grid-cols-[320px_1fr] items-start">
+            {/* Preview with optional Tap Zone Guide */}
+            <div className="mx-auto w-full max-w-[280px] overflow-hidden rounded-3xl bg-black shadow-lg">
+              <div className="relative aspect-[471/1024] w-full overflow-hidden">
+                <img
+                  src={screenshotUrl}
+                  alt="Uploaded Home Screen preview"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-fill"
+                />
+                {showHotspotOverlay &&
+                  HOME_HOTSPOTS.map((hotspot) => {
+                    const style = applyCalibration(hotspot, calibration);
+                    const isSpecial =
+                      hotspot.action.type === 'admin' ||
+                      hotspot.action.type === 'user' ||
+                      hotspot.action.type === 'clear';
+                    return (
+                      <div
+                        key={hotspot.id}
+                        style={style}
+                        className={`pointer-events-none absolute flex items-center justify-center rounded-xl border text-[9px] font-bold leading-none text-white ${
+                          isSpecial
+                            ? 'border-amber-400 bg-amber-500/35'
+                            : 'border-sky-400 bg-sky-500/30'
+                        }`}
+                      >
+                        <span className="rounded bg-black/75 px-1 py-0.5 text-center">
+                          {hotspot.action.type === 'digit'
+                            ? hotspot.action.digit
+                            : hotspot.action.type === 'admin'
+                              ? 'ADMIN'
+                              : hotspot.action.type === 'user'
+                                ? 'NOTES'
+                                : 'AC'}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+
+            {/* Upload, Alignment & Key Mapping Reference */}
+            <div className="space-y-6">
+              <section className="rounded-2xl bg-white p-5">
+                <h2 className="font-display text-lg font-semibold text-neutral-900">
+                  Home Screen Screenshot
+                </h2>
+                <p className="mt-1 text-sm text-neutral-600">
+                  Upload a screenshot of your iPhone Home Screen. It is stored locally on this device for offline use.
+                </p>
+
+                {uploadError && (
+                  <p className="mt-3 text-sm font-medium text-red-600">
+                    {uploadError}
+                  </p>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={isSavingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50"
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    <span>
+                      {isSavingImage ? 'Saving...' : 'Upload Screenshot'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onResetScreenshot}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    <span>Use Default</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowHotspotOverlay((v) => !v)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
+                  >
+                    <Eye className="h-4 w-4" />
+                    <span>
+                      {showHotspotOverlay ? 'Hide Tap Zones' : 'Show Tap Zones'}
+                    </span>
+                  </button>
+                </div>
+              </section>
+
+              <section className="rounded-2xl bg-white p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-neutral-900">
+                    <SlidersHorizontal className="h-4 w-4 text-neutral-500" />
+                    <span>Tap Zone Alignment</span>
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateCalibration(DEFAULT_CALIBRATION)}
+                    className="min-h-[36px] px-2 text-xs font-medium text-[#D99B00] hover:underline"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Horizontal Offset ({calibration.offsetX.toFixed(1)}%)
+                    <input
+                      type="range"
+                      min={-10}
+                      max={10}
+                      step={0.5}
+                      value={calibration.offsetX}
+                      onChange={(e) =>
+                        onUpdateCalibration({
+                          ...calibration,
+                          offsetX: parseFloat(e.target.value),
+                        })
+                      }
+                      className="mt-1.5 w-full accent-amber-500"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Vertical Offset ({calibration.offsetY.toFixed(1)}%)
+                    <input
+                      type="range"
+                      min={-10}
+                      max={10}
+                      step={0.5}
+                      value={calibration.offsetY}
+                      onChange={(e) =>
+                        onUpdateCalibration({
+                          ...calibration,
+                          offsetY: parseFloat(e.target.value),
+                        })
+                      }
+                      className="mt-1.5 w-full accent-amber-500"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Width Scale ({calibration.scaleX.toFixed(2)}x)
+                    <input
+                      type="range"
+                      min={0.85}
+                      max={1.15}
+                      step={0.01}
+                      value={calibration.scaleX}
+                      onChange={(e) =>
+                        onUpdateCalibration({
+                          ...calibration,
+                          scaleX: parseFloat(e.target.value),
+                        })
+                      }
+                      className="mt-1.5 w-full accent-amber-500"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Height Scale ({calibration.scaleY.toFixed(2)}x)
+                    <input
+                      type="range"
+                      min={0.85}
+                      max={1.15}
+                      step={0.01}
+                      value={calibration.scaleY}
+                      onChange={(e) =>
+                        onUpdateCalibration({
+                          ...calibration,
+                          scaleY: parseFloat(e.target.value),
+                        })
+                      }
+                      className="mt-1.5 w-full accent-amber-500"
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="rounded-2xl bg-white p-5">
+                <h2 className="font-display text-lg font-semibold text-neutral-900">
+                  Home Screen Key Map
+                </h2>
+                <p className="mt-1 text-sm text-neutral-600">
+                  Tap 2 digit apps in sequence, then tap Notes to enter User Mode. Tap Settings anytime to clear (AC).
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Facebook</span>
+                    <span className="font-semibold tabular-nums">1</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">LinkedIn</span>
+                    <span className="font-semibold tabular-nums">2</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Photos</span>
+                    <span className="font-semibold tabular-nums">3</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">WhatsApp</span>
+                    <span className="font-semibold tabular-nums">4</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">YouTube</span>
+                    <span className="font-semibold tabular-nums">5</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Google Maps</span>
+                    <span className="font-semibold tabular-nums">6</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Google</span>
+                    <span className="font-semibold tabular-nums">1</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Camera</span>
+                    <span className="font-semibold tabular-nums">2</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Music</span>
+                    <span className="font-semibold tabular-nums">3</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Instagram</span>
+                    <span className="font-semibold tabular-nums">0</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">Settings</span>
+                    <span className="font-semibold">AC</span>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 py-1.5">
+                    <span className="text-neutral-600">QR Code</span>
+                    <span className="font-semibold">Admin</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // ADMIN NOTE EDITOR
+  if (activeNote && activeAnalysis) {
+    const lines = getNonEmptyLines(activeNote.content);
+
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-100 bg-white/95 px-2 py-2 backdrop-blur-md safe-pt">
+          <button
+            type="button"
+            onClick={() => setSelectedNoteId(null)}
+            className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
+          >
+            <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
+            <span>List</span>
+          </button>
+
+          <div className="flex items-center gap-1 pr-1">
+            {lines.length === 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateNote({
+                    ...activeNote,
+                    content: build99Template(),
+                    updatedAt: Date.now(),
+                  })
+                }
+                className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#D99B00] hover:bg-amber-50 whitespace-nowrap shrink-0"
+              >
+                <ListOrdered className="h-4 w-4" />
+                <span>Insert 99 Template</span>
+              </button>
+            )}
+
+            {lines.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowTargetPicker(true)}
+                className="flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 whitespace-nowrap shrink-0"
+              >
+                <Hash className="h-3.5 w-3.5 text-[#D99B00]" />
+                <span>Pick #</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteNote(activeNote.id);
+                setSelectedNoteId(null);
+              }}
+              aria-label="Delete note"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-neutral-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-12 pt-4">
+          <input
+            type="text"
+            value={activeNote.title}
+            onChange={(e) =>
+              onUpdateNote({
+                ...activeNote,
+                title: e.target.value,
+                updatedAt: Date.now(),
+              })
+            }
+            placeholder="Note Title"
+            className="w-full bg-transparent font-display text-[26px] font-bold tracking-tight text-neutral-900 placeholder:text-neutral-300 focus:outline-none"
+          />
+
+          {/* Unboxed status line for 99-item rule */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 text-xs text-neutral-500">
+            <span className="tabular-nums font-medium text-neutral-700">
+              {activeAnalysis.totalNonEmptyLines} / 99 items
+            </span>
+            <span aria-hidden="true">·</span>
+            {activeAnalysis.isSpecial99List ? (
+              activeAnalysis.targetNames.length > 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Secret # target: {activeAnalysis.targetNames[0]}
+                </span>
+              ) : (
+                <span className="font-medium text-amber-700">
+                  Add # beside one name to assign the secret number
+                </span>
+              )
+            ) : (
+              <span>
+                Standard note (enter 99 lines with # on target for secret numbering)
+              </span>
+            )}
+          </div>
+
+          <textarea
+            value={activeNote.content}
+            onChange={(e) =>
+              onUpdateNote({
+                ...activeNote,
+                content: e.target.value,
+                updatedAt: Date.now(),
+              })
+            }
+            placeholder={
+              'Enter one item per line...\nFor a 99-item list, enter 99 lines and add # beside the target name.'
+            }
+            className="mt-4 w-full flex-1 resize-none bg-transparent text-[16px] leading-[1.6] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
+          />
+        </main>
+
+        {/* Quick Target # Picker Sheet */}
+        {showTargetPicker && (
+          <div
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+            onClick={() => setShowTargetPicker(false)}
+          >
+            <div
+              className="flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-3xl sm:rounded-2xl bg-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4">
+                <h3 className="font-display text-base font-semibold text-neutral-900">
+                  Select Secret # Target Item
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowTargetPicker(false)}
+                  aria-label="Close target picker"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <ul className="flex-1 overflow-y-auto divide-y divide-neutral-100 px-3 py-2">
+                {lines.map((line, idx) => {
+                  const hasHash =
+                    /\s*#$/.test(line) ||
+                    /^#\s+/.test(line) ||
+                    /(?:^|\s)#(?:\s|$)/.test(line);
+                  return (
+                    <li key={`${idx}-${line}`}>
+                      <button
+                        type="button"
+                        onClick={() => handleSetTargetLine(activeNote, idx)}
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-neutral-50"
+                      >
+                        <span className="flex items-center gap-2.5 truncate">
+                          <span className="w-6 text-right text-xs text-neutral-400 tabular-nums">
+                            {idx + 1}.
+                          </span>
+                          <span className="truncate text-neutral-900">
+                            {line}
+                          </span>
+                        </span>
+                        {hasHash && (
+                          <span className="ml-2 shrink-0 text-xs font-semibold text-[#D99B00]">
+                            Target #
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ADMIN MODE: "List" FOLDER VIEW (ONLY 1 FOLDER NAMED "List")
+  return (
+    <div className="flex min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
+        >
+          <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
+          <span>Home</span>
+        </button>
+
+        <div className="flex items-center gap-2 pr-2">
+          <PWAInstallButton variant="compact" />
+          <button
+            type="button"
+            onClick={() => setShowScreenshotPanel(true)}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-neutral-800 shadow-xs hover:bg-neutral-50 whitespace-nowrap shrink-0"
+          >
+            <ImagePlus className="h-4 w-4 text-[#D99B00]" />
+            <span>Home Screen</span>
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24">
+        <div className="flex items-baseline justify-between px-1 pt-1">
+          <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
+            List
+          </h1>
+          <span className="text-xs font-medium text-neutral-500">
+            Admin Mode
+          </span>
+        </div>
+
+        {/* Search Input */}
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#E3E3EA]/90 px-3 py-2">
+          <Search className="h-4 w-4 shrink-0 text-neutral-500" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search"
+            className="w-full bg-transparent text-[16px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-400/60 text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Notes inside List Folder */}
+        <section className="mt-5 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          {filteredNotes.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-neutral-500">
+              No notes in List. Tap the compose button below to create one.
+            </div>
+          ) : (
+            <ul>
+              {filteredNotes.map((note, idx) => {
+                const analysis = analyzeNoteLines(note.content);
+                const firstLine =
+                  getNonEmptyLines(note.content)[0] || 'No additional text';
+                const isLast = idx === filteredNotes.length - 1;
+
+                return (
+                  <li key={note.id}>
+                    <div className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNoteId(note.id)}
+                        className="flex min-w-0 flex-1 min-h-[64px] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-neutral-100 hover:bg-neutral-50/80"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-[16px] font-semibold text-neutral-900">
+                            {note.title || 'New Note'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[14px] text-neutral-500">
+                          <span className="shrink-0 tabular-nums text-neutral-600">
+                            {formatDate(note.updatedAt)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          {analysis.isSpecial99List ? (
+                            <span className="truncate text-amber-700 font-medium">
+                              99 items
+                              {analysis.targetNames[0]
+                                ? ` · # ${analysis.targetNames[0]}`
+                                : ''}
+                            </span>
+                          ) : (
+                            <span className="truncate">{firstLine}</span>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onDeleteNote(note.id)}
+                        aria-label={`Delete ${note.title || 'note'}`}
+                        className="mr-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-neutral-300 hover:bg-red-50 hover:text-red-500 transition-colors"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {!isLast && (
+                      <div className="ml-4 border-b border-neutral-200/80" />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </main>
+
+      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-[#F2F2F7]/90 backdrop-blur-md safe-pb">
+        <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4">
+          <div className="w-11" />
+          <span className="text-xs font-normal text-neutral-600 tabular-nums">
+            {filteredNotes.length}{' '}
+            {filteredNotes.length === 1 ? 'Note' : 'Notes'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const id = onCreateNote();
+              setSelectedNoteId(id);
+            }}
+            aria-label="New note"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-end text-[#D99B00] active:opacity-60"
+          >
+            <SquarePen className="h-5 w-5" />
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+};
