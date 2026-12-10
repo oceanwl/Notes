@@ -11,6 +11,7 @@ interface HomeScreenProps {
   onEnterUser: (secretNumber: number | null) => void;
   onEnterCalculator: (secretNumber: number | null) => void;
   onEnterLockScreen: (secretNumber: number | null) => void;
+  isBackground?: boolean;
 }
 
 export function applyCalibration(
@@ -52,6 +53,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onEnterUser,
   onEnterCalculator,
   onEnterLockScreen,
+  isBackground = false,
 }) => {
   const [digitBuffer, setDigitBuffer] = useState<string>('');
   const [imgSrc, setImgSrc] = useState<string>(screenshotUrl);
@@ -104,7 +106,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden select-none"
+      aria-hidden={isBackground || undefined}
+      className={`fixed inset-0 overflow-hidden select-none ${isBackground ? 'pointer-events-none' : ''}`}
       style={{
         position: 'fixed',
         top: 0,

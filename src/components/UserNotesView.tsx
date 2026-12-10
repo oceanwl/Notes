@@ -21,6 +21,7 @@ interface UserNotesViewProps {
   onBackToHome: () => void;
   onUpdateNote: (note: NoteItem) => void;
   onCreateNormalNote: () => string;
+  isExiting?: boolean;
 }
 
 function formatNoteDate(timestamp: number): string {
@@ -63,8 +64,11 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   onBackToHome,
   onUpdateNote,
   onCreateNormalNote,
+  isExiting = false,
 }) => {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [closingNoteId, setClosingNoteId] = useState<string | null>(null);
+  const [isNotePresented, setIsNotePresented] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'title'>('date');
   const [copied, setCopied] = useState(false);
@@ -72,6 +76,59 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   const [editingCustomDate, setEditingCustomDate] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const openNote = (noteId: string) => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setClosingNoteId(null);
+    setSelectedNoteId(noteId);
+    setIsNotePresented(false);
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = window.requestAnimationFrame(() => {
+        setIsNotePresented(true);
+        rafRef.current = null;
+      });
+    });
+  };
+
+  const closeNote = () => {
+    if (!selectedNoteId) return;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setClosingNoteId(selectedNoteId);
+    setSelectedNoteId(null);
+    setShowInterfaceModal(false);
+    setEditingCustomDate(false);
+    setIsNotePresented(false);
+    closeTimerRef.current = window.setTimeout(() => {
+      setClosingNoteId(null);
+      closeTimerRef.current = null;
+    }, 300);
+  };
 
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -95,13 +152,15 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     });
   }, [resolvedNotes, searchQuery, sortBy]);
 
+  const displayedNoteId = selectedNoteId ?? closingNoteId;
   const activeResolved = useMemo(
-    () => resolvedNotes.find((r) => r.note.id === selectedNoteId) ?? null,
-    [resolvedNotes, selectedNoteId],
+    () => resolvedNotes.find((r) => r.note.id === displayedNoteId) ?? null,
+    [resolvedNotes, displayedNoteId],
   );
 
   // Sync background colors seamlessly across status bar, document, and view containers
   useEffect(() => {
+    if (isExiting) return;
     const bg = selectedNoteId ? '#FFFFFF' : '#F2F2F7';
     document.body.style.backgroundColor = bg;
     document.documentElement.style.backgroundColor = bg;
@@ -109,7 +168,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     if (themeMeta) {
       themeMeta.setAttribute('content', bg);
     }
-  }, [selectedNoteId]);
+  }, [isExiting, selectedNoteId]);
 
   // PREVENT SCROLLING BEYOND TOP ON USER MODE NOTE PAGE
   useEffect(() => {
@@ -202,22 +261,20 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     });
   };
 
-  // PAGE 3: Individual Note Page
-  if (activeResolved) {
+  const renderNotePage = () => {
+    if (!activeResolved) return null;
     const {note, isSpecial99List, entries} = activeResolved;
 
     return (
       <div
-        className="fixed inset-0 flex flex-col bg-white text-neutral-900 overflow-hidden select-text"
+        className={`absolute inset-0 z-20 flex flex-col bg-white text-neutral-900 overflow-hidden select-text shadow-[-8px_0_24px_rgba(0,0,0,0.08)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          isNotePresented ? 'translate-x-0' : 'translate-x-full'
+        } ${!selectedNoteId ? 'pointer-events-none' : ''}`}
         style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
           width: '100%',
           height: '100%',
           backgroundColor: '#ffffff',
+          willChange: 'transform',
         }}
       >
         {/* Transparent status bar header: white background flows all the way to the top */}
@@ -227,10 +284,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         >
           <button
             type="button"
-            onClick={() => {
-              setSelectedNoteId(null);
-              setShowInterfaceModal(false);
-            }}
+            onClick={closeNote}
             className="flex min-h-[44px] items-center gap-1 px-1 text-[18px] font-medium text-[#D99B00] active:opacity-60 transition-opacity"
           >
             <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.4]" />
@@ -489,23 +543,34 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         )}
       </div>
     );
-  }
+  };
 
-  // PAGE 2: "List" Folder Page
   return (
     <div
-      className="fixed inset-0 flex flex-col bg-[#F2F2F7] text-neutral-900 overflow-hidden"
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#F2F2F7',
-      }}
+      className={`fixed inset-0 z-40 overflow-hidden bg-[#F2F2F7] ${
+        isExiting ? 'pointer-events-none animate-app-exit' : 'animate-app-enter'
+      }`}
     >
+      {/* PAGE 2: "List" Folder Page */}
+      <div
+        className={`absolute inset-0 z-10 flex flex-col bg-[#F2F2F7] text-neutral-900 overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          isNotePresented
+            ? '-translate-x-[26%] pointer-events-none'
+            : 'translate-x-0'
+        }`}
+        style={{
+          width: '100%',
+          height: '100%',
+          backgroundColor: '#F2F2F7',
+          willChange: 'transform',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-40 bg-black transition-opacity duration-300 ${
+            isNotePresented ? 'opacity-[0.08]' : 'opacity-0'
+          }`}
+        />
       {/* Top Navigation Bar with Transparent Status Bar Padding */}
       <header
         className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/85 px-3 pb-2 border-b border-neutral-300/60 backdrop-blur-md shrink-0"
@@ -582,7 +647,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                     <li key={note.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedNoteId(note.id)}
+                        onClick={() => openNote(note.id)}
                         className="flex w-full min-h-[72px] flex-col justify-center px-4 py-3.5 text-left transition-colors active:bg-neutral-100 hover:bg-neutral-50/80"
                       >
                         <span className="truncate text-[21px] sm:text-[23px] font-bold text-neutral-900">
@@ -611,7 +676,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
       {/* Bottom iOS Notes Toolbar */}
       <footer
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-300/60 bg-[#F2F2F7]/90 backdrop-blur-md"
+        className="absolute bottom-0 left-0 right-0 z-30 border-t border-neutral-300/60 bg-[#F2F2F7]/90 backdrop-blur-md"
         style={{paddingBottom: 'max(env(safe-area-inset-bottom), 10px)'}}
       >
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
@@ -623,7 +688,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
             type="button"
             onClick={() => {
               const newId = onCreateNormalNote();
-              setSelectedNoteId(newId);
+              openNote(newId);
             }}
             aria-label="New note"
             className="flex min-h-[44px] min-w-[44px] items-center justify-end text-[#D99B00] active:opacity-60 transition-opacity"
@@ -632,6 +697,10 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           </button>
         </div>
       </footer>
+      </div>
+
+      {/* PAGE 3: Individual Note Page (slides left in from right edge) */}
+      {renderNotePage()}
     </div>
   );
 };

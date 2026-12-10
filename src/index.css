@@ -56,3 +56,64 @@
   animation: iosShake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
+@keyframes lockScreenFadeAway {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+
+.animate-lock-fade-away {
+  animation: lockScreenFadeAway 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes appLaunchSubtle {
+  0% {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-app-enter {
+  animation: appLaunchSubtle 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes appDismissSubtle {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+}
+
+.animate-app-exit {
+  animation: appDismissSubtle 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes slideInLeft {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-left {
+  animation: slideInLeft 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform;
+}

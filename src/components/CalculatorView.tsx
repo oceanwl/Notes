@@ -7,6 +7,7 @@ interface CalculatorViewProps {
   settings: CalculatorSettings;
   onUpdateSettings?: (next: CalculatorSettings) => void;
   onBackToHome: () => void;
+  isExiting?: boolean;
 }
 
 type OpKey = 'add' | 'subtract' | 'multiply' | 'divide';
@@ -581,6 +582,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   settings,
   onUpdateSettings,
   onBackToHome,
+  isExiting = false,
 }) => {
   const effectiveSecret =
     settings.forceOnEquals
@@ -635,7 +637,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   // Desktop keyboard support
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (showTopicModal) return;
+      if (isExiting || showTopicModal) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key >= '0' && e.key <= '9') {
         engine.digit(e.key);
@@ -667,7 +669,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [engine, handleEquals, rerender, showTopicModal]);
+  }, [engine, handleEquals, isExiting, rerender, showTopicModal]);
 
   const toggleNotify = () => {
     onUpdateSettings?.({
@@ -725,9 +727,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   });
 
   return (
-    <main
-      aria-label="Calculator"
-      className="fixed inset-0 z-40 mx-auto flex w-full max-w-[440px] flex-col justify-between bg-black text-white select-none overflow-hidden"
+    <div
+      className={`fixed inset-0 z-40 bg-black ${
+        isExiting ? 'pointer-events-none animate-app-exit' : 'animate-app-enter'
+      }`}
+    >
+      <main
+        aria-label="Calculator"
+        className="relative mx-auto flex h-full w-full max-w-[440px] flex-col justify-between bg-black text-white select-none overflow-hidden"
       style={{
         paddingTop:
           'max(calc(env(safe-area-inset-top, 0px) + 20px), calc(100dvh * 0.074), 64px)',
@@ -1467,6 +1474,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </div>
         </div>
       )}
-    </main>
+      </main>
+    </div>
   );
 };

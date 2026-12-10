@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {AdminNotesView} from './components/AdminNotesView';
 import {CalculatorView} from './components/CalculatorView';
 import {HomeScreen} from './components/HomeScreen';
@@ -38,6 +38,11 @@ import {
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>('home');
+  const [exitingMode, setExitingMode] = useState<
+    'lock-screen' | 'user' | 'calculator' | null
+  >(null);
+  const [viewKey, setViewKey] = useState(0);
+  const exitTimerRef = useRef<number | null>(null);
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
   const [folderTitle, setFolderTitle] = useState<string>(() => loadFolderTitle());
   const [timestampHeaderText, setTimestampHeaderText] = useState<string>(() =>
@@ -98,6 +103,52 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const transitionToMode = (nextMode: AppMode) => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+
+    if (mode === 'lock-screen' && nextMode === 'home') {
+      setExitingMode('lock-screen');
+      setMode('home');
+      exitTimerRef.current = window.setTimeout(() => {
+        setExitingMode(null);
+        exitTimerRef.current = null;
+      }, 680);
+      return;
+    }
+
+    if ((mode === 'user' || mode === 'calculator') && nextMode === 'home') {
+      const prevMode = mode;
+      setExitingMode(prevMode);
+      setMode('home');
+      exitTimerRef.current = window.setTimeout(() => {
+        setExitingMode(null);
+        exitTimerRef.current = null;
+      }, 180);
+      return;
+    }
+
+    setExitingMode(null);
+    if (
+      nextMode === 'user' ||
+      nextMode === 'calculator' ||
+      nextMode === 'lock-screen'
+    ) {
+      setViewKey((k) => k + 1);
+    }
+    setMode(nextMode);
+  };
+
   const persistNotes = (next: NoteItem[]) => {
     setNotes(next);
     saveNotes(next);
@@ -115,17 +166,17 @@ export default function App() {
       resolveNoteForUserMode(note, secretNumber),
     );
     setUserResolvedNotes(resolved);
-    setMode('user');
+    transitionToMode('user');
   };
 
   const handleEnterCalculator = (secretNumber: number | null) => {
     setActiveSecretNumber(secretNumber);
-    setMode('calculator');
+    transitionToMode('calculator');
   };
 
   const handleEnterLockScreen = (secretNumber: number | null) => {
     setActiveSecretNumber(secretNumber);
-    setMode('lock-screen');
+    transitionToMode('lock-screen');
   };
 
   const handleUpdateCalculatorSettings = (settings: CalculatorSettings) => {
@@ -204,49 +255,61 @@ export default function App() {
     saveTimestampHeaderText(text);
   };
 
+  const showHome = mode !== 'admin';
+  const showUser = mode === 'user' || exitingMode === 'user';
+  const showCalculator = mode === 'calculator' || exitingMode === 'calculator';
+  const showLockScreen = mode === 'lock-screen' || exitingMode === 'lock-screen';
+
   return (
     <>
-      {mode === 'home' && (
+      {showHome && (
         <HomeScreen
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
-          onEnterAdmin={() => setMode('admin')}
+          isBackground={mode !== 'home'}
+          onEnterAdmin={() => transitionToMode('admin')}
           onEnterUser={handleEnterUser}
           onEnterCalculator={handleEnterCalculator}
           onEnterLockScreen={handleEnterLockScreen}
         />
       )}
 
-      {mode === 'user' && (
+      {showUser && (
         <UserNotesView
+          key={`user-${viewKey}`}
           folderTitle={folderTitle}
           onUpdateFolderTitle={handleUpdateFolderTitle}
           timestampHeaderText={timestampHeaderText}
           onUpdateTimestampHeaderText={handleUpdateTimestampHeaderText}
           resolvedNotes={userResolvedNotes}
-          onBackToHome={() => setMode('home')}
+          isExiting={exitingMode === 'user'}
+          onBackToHome={() => transitionToMode('home')}
           onUpdateNote={handleUpdateNote}
           onCreateNormalNote={handleCreateNote}
         />
       )}
 
-      {mode === 'calculator' && (
+      {showCalculator && (
         <CalculatorView
+          key={`calc-${viewKey}`}
           secretNumber={activeSecretNumber}
           settings={calculatorSettings}
           onUpdateSettings={handleUpdateCalculatorSettings}
-          onBackToHome={() => setMode('home')}
+          isExiting={exitingMode === 'calculator'}
+          onBackToHome={() => transitionToMode('home')}
         />
       )}
 
-      {mode === 'lock-screen' && (
+      {showLockScreen && (
         <LockScreenView
+          key={`lock-${viewKey}`}
           secretNumber={activeSecretNumber}
           settings={lockScreenSettings}
           onRecordPasscode={handleRecordPasscode}
-          onUnlockToMain={() => setMode('home')}
-          onEnterAdmin={() => setMode('admin')}
+          isExiting={exitingMode === 'lock-screen'}
+          onUnlockToMain={() => transitionToMode('home')}
+          onEnterAdmin={() => transitionToMode('admin')}
         />
       )}
 
@@ -261,12 +324,12 @@ export default function App() {
           onUpdateCalculatorSettings={handleUpdateCalculatorSettings}
           lockScreenSettings={lockScreenSettings}
           onUpdateLockScreenSettings={handleUpdateLockScreenSettings}
-          onEnterMode={(targetMode) => setMode(targetMode)}
+          onEnterMode={(targetMode) => transitionToMode(targetMode)}
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
           onUpdateHotspots={handleUpdateHotspots}
-          onBackToHome={() => setMode('home')}
+          onBackToHome={() => transitionToMode('home')}
           onCreateNote={handleCreateNote}
           onUpdateNote={handleUpdateNote}
           onDeleteNote={handleDeleteNote}

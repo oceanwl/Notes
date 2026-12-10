@@ -8,6 +8,7 @@ interface LockScreenViewProps {
   onRecordPasscode: (code: string) => void;
   onUnlockToMain: () => void;
   onEnterAdmin: () => void;
+  isExiting?: boolean;
 }
 
 const PIN_LENGTH = 4;
@@ -41,6 +42,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   onRecordPasscode,
   onUnlockToMain,
   onEnterAdmin,
+  isExiting = false,
 }) => {
   const [enteredDigits, setEnteredDigits] = useState<string>('');
   const [attemptNumber, setAttemptNumber] = useState<1 | 2>(1);
@@ -240,7 +242,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   };
 
   const handleDigitPress = (digit: string) => {
-    if (isAnimatingReject) return;
+    if (isExiting || isAnimatingReject) return;
     if (enteredDigits.length >= PIN_LENGTH) return;
     const next = enteredDigits + digit;
     setEnteredDigits(next);
@@ -253,7 +255,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   };
 
   const handleCancelOrDelete = () => {
-    if (isAnimatingReject) return;
+    if (isExiting || isAnimatingReject) return;
     if (enteredDigits.length > 0) {
       setEnteredDigits((prev) => prev.slice(0, -1));
     } else {
@@ -262,6 +264,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   };
 
   const handleEmergencyTap = () => {
+    if (isExiting) return;
     const now = performance.now();
     const state = emergencyTapRef.current;
     if (now - state.lastTime <= TRIPLE_TAP_INTERVAL_MS) {
@@ -307,7 +310,9 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   return (
     <main
       aria-label="Lock Screen"
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden text-white select-none"
+      className={`fixed inset-0 z-40 flex flex-col overflow-hidden text-white select-none ${
+        isExiting ? 'pointer-events-none animate-lock-fade-away' : 'animate-app-enter'
+      }`}
       style={{
         backgroundColor:
           settings.wallpaperPreset === 'ocean'

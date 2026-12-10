@@ -411,7 +411,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     const lines = getNonEmptyLines(activeNote.content);
 
     return (
-      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
+      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
         <header
           className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-100 bg-white/95 px-2 pb-2 backdrop-blur-md"
           style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
