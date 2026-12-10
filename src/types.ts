@@ -1,4 +1,26 @@
-export type AppMode = 'home' | 'user' | 'admin';
+export type AppMode = 'home' | 'user' | 'calculator' | 'lock-screen' | 'admin';
+
+export interface CalculatorSettings {
+  notifyEnabled: boolean;
+  ntfyTopic: string;
+  forceOnEquals: boolean;
+  fixedSecretNumber?: number | null;
+}
+
+export interface LockScreenSettings {
+  unlockMode: 'two-attempt' | 'one-attempt';
+  fixedPasscode: string;
+  silentNotif: boolean;
+  notifDelayMs: number;
+  webhookUrl: string;
+  statusBarMode: 'auto' | 'show' | 'hide';
+  islandMode: 'auto' | 'show' | 'hide';
+  wallpaperPreset: 'starry' | 'ocean' | 'midnight' | 'custom';
+  customWallpaper: string;
+  recordedCode: string;
+}
+
+
 
 export interface NoteItem {
   id: string;
@@ -41,3 +63,4 @@ export interface HotspotCalibration {
   hitboxPadding?: number; // global expansion/contraction (-10 to +25)
   individual?: Record<string, IndividualHotspotOffset>; // per-hotspot fine-tuning
 }
+

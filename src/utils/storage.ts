@@ -1,11 +1,38 @@
 import {DEFAULT_NOTES, DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
-import type {HotspotCalibration, NoteItem} from '../types';
+import {
+  type CalculatorSettings,
+  type HotspotCalibration,
+  type LockScreenSettings,
+  type NoteItem,
+} from '../types';
+
+export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
+  notifyEnabled: true,
+  ntfyTopic: 'calc-peek-194277',
+  forceOnEquals: true,
+  fixedSecretNumber: null,
+};
+
+export const DEFAULT_LOCK_SCREEN_SETTINGS: LockScreenSettings = {
+  unlockMode: 'two-attempt',
+  fixedPasscode: '',
+  silentNotif: true,
+  notifDelayMs: 0,
+  webhookUrl: '',
+  statusBarMode: 'auto',
+  islandMode: 'auto',
+  wallpaperPreset: 'starry',
+  customWallpaper: '',
+  recordedCode: '',
+};
 
 const NOTES_KEY = 'notes_pwa_list_notes_v1';
 const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
 const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
 const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
+const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
+const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -26,6 +53,14 @@ export function loadHotspots(): HomeHotspot[] {
     if (!raw) return HOME_HOTSPOTS;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
+      // Ensure core newly added hotspots (calculator, dock-lock) are seamlessly merged
+      const existingIds = new Set(parsed.map((h: HomeHotspot) => h.id));
+      const missing = HOME_HOTSPOTS.filter((h) => !existingIds.has(h.id));
+      if (missing.length > 0) {
+        const merged = [...parsed, ...missing];
+        saveHotspots(merged);
+        return merged;
+      }
       return parsed;
     }
   } catch {
@@ -41,6 +76,67 @@ export function saveHotspots(hotspots: HomeHotspot[]): void {
     // Ignore errors
   }
 }
+
+export function loadCalculatorSettings(): CalculatorSettings {
+  try {
+    const raw = localStorage.getItem(CALCULATOR_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        notifyEnabled:
+          typeof parsed.notifyEnabled === 'boolean'
+            ? parsed.notifyEnabled
+            : DEFAULT_CALCULATOR_SETTINGS.notifyEnabled,
+        ntfyTopic:
+          typeof parsed.ntfyTopic === 'string'
+            ? parsed.ntfyTopic
+            : DEFAULT_CALCULATOR_SETTINGS.ntfyTopic,
+        forceOnEquals:
+          typeof parsed.forceOnEquals === 'boolean'
+            ? parsed.forceOnEquals
+            : DEFAULT_CALCULATOR_SETTINGS.forceOnEquals,
+        fixedSecretNumber:
+          typeof parsed.fixedSecretNumber === 'number'
+            ? parsed.fixedSecretNumber
+            : null,
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_CALCULATOR_SETTINGS;
+}
+
+export function saveCalculatorSettings(settings: CalculatorSettings): void {
+  try {
+    localStorage.setItem(CALCULATOR_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadLockScreenSettings(): LockScreenSettings {
+  try {
+    const raw = localStorage.getItem(LOCK_SCREEN_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {...DEFAULT_LOCK_SCREEN_SETTINGS, ...parsed};
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_LOCK_SCREEN_SETTINGS;
+}
+
+export function saveLockScreenSettings(settings: LockScreenSettings): void {
+  try {
+    localStorage.setItem(LOCK_SCREEN_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+
 
 export function loadNotes(): NoteItem[] {
   try {

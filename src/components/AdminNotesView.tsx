@@ -6,14 +6,12 @@ import {
   Calculator,
   CheckCircle2,
   ChevronLeft,
-  Eye,
   Hash,
   ImagePlus,
   ListOrdered,
   Lock,
   Maximize2,
   Move,
-  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -28,14 +26,29 @@ import {
   type HomeHotspot,
   type HotspotAction,
 } from '../data/hotspots';
-import type {HotspotCalibration, NoteItem} from '../types';
+import type {
+  AppMode,
+  CalculatorSettings,
+  HotspotCalibration,
+  LockScreenSettings,
+  NoteItem,
+} from '../types';
 import {optimizeImageForUpload} from '../utils/imageOptimizer';
 import {
   analyzeNoteLines,
   build99Template,
   getNonEmptyLines,
 } from '../utils/listEngine';
-import {DEFAULT_CALIBRATION} from '../utils/storage';
+import {
+  dispatchSilentNotification,
+  getNotificationPermissionState,
+  requestNotificationPermission,
+} from '../utils/notifications';
+import {
+  DEFAULT_CALCULATOR_SETTINGS,
+  DEFAULT_CALIBRATION,
+  DEFAULT_LOCK_SCREEN_SETTINGS,
+} from '../utils/storage';
 import {applyCalibration} from './HomeScreen';
 import {PWAInstallButton} from './PWAInstallButton';
 
@@ -45,6 +58,11 @@ interface AdminNotesViewProps {
   onUpdateFolderTitle?: (title: string) => void;
   timestampHeaderText?: string;
   onUpdateTimestampHeaderText?: (text: string) => void;
+  calculatorSettings?: CalculatorSettings;
+  onUpdateCalculatorSettings?: (settings: CalculatorSettings) => void;
+  lockScreenSettings?: LockScreenSettings;
+  onUpdateLockScreenSettings?: (settings: LockScreenSettings) => void;
+  onEnterMode?: (mode: AppMode) => void;
   screenshotUrl: string;
   calibration: HotspotCalibration;
   hotspots?: HomeHotspot[];
@@ -58,7 +76,7 @@ interface AdminNotesViewProps {
   onUpdateCalibration: (cal: HotspotCalibration) => void;
 }
 
-type SettingTab = 'main-page' | 'list' | 'calculator' | 'lock-screen';
+type SettingTab = 'lock-screen' | 'note' | 'calculator' | 'main-page';
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleDateString([], {
@@ -70,12 +88,15 @@ function formatDate(ts: number): string {
 function formatActionShort(action: HotspotAction): string {
   if (action.type === 'digit') return action.digit;
   if (action.type === 'admin') return 'Setting';
-  if (action.type === 'user') return 'Notes';
+  if (action.type === 'user') return 'Note';
+  if (action.type === 'calculator') return 'Calc';
+  if (action.type === 'lock-screen') return 'Lock';
   return 'AC';
 }
 
 function serializeAction(action: HotspotAction): string {
-  return action.type === 'digit' ? `digit:${action.digit}` : action.type;
+  if (action.type === 'digit') return `digit:${action.digit}`;
+  return action.type;
 }
 
 function parseActionValue(val: string): HotspotAction {
@@ -84,6 +105,8 @@ function parseActionValue(val: string): HotspotAction {
   }
   if (val === 'admin') return {type: 'admin'};
   if (val === 'user') return {type: 'user'};
+  if (val === 'calculator') return {type: 'calculator'};
+  if (val === 'lock-screen') return {type: 'lock-screen'};
   return {type: 'clear'};
 }
 
@@ -93,6 +116,11 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onUpdateFolderTitle,
   timestampHeaderText = '',
   onUpdateTimestampHeaderText,
+  calculatorSettings = DEFAULT_CALCULATOR_SETTINGS,
+  onUpdateCalculatorSettings,
+  lockScreenSettings = DEFAULT_LOCK_SCREEN_SETTINGS,
+  onUpdateLockScreenSettings,
+  onEnterMode,
   screenshotUrl,
   calibration,
   hotspots = HOME_HOTSPOTS,
@@ -105,20 +133,21 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onResetScreenshot,
   onUpdateCalibration,
 }) => {
-  const [activeTab, setActiveTab] = useState<SettingTab>('main-page');
+  const [activeTab, setActiveTab] = useState<SettingTab>('lock-screen');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showHotspotOverlay, setShowHotspotOverlay] = useState(true);
+  const [notifPerm, setNotifPerm] = useState(() =>
+    getNotificationPermissionState(),
+  );
+
   const [padMode, setPadMode] = useState<'move' | 'size'>('move');
   const [selectedZoneId, setSelectedZoneId] = useState<string>('all');
-  const [showNewZoneForm, setShowNewZoneForm] = useState(false);
-  const [newZoneLabel, setNewZoneLabel] = useState('');
-  const [newZoneAction, setNewZoneAction] = useState('digit:7');
   const [showTargetPicker, setShowTargetPicker] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
   const [isSavingImage, setIsSavingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationRef = useRef(calibration);
   const padModeRef = useRef(padMode);
   const selectedZoneIdRef = useRef(selectedZoneId);
@@ -284,27 +313,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     onUpdateHotspots(
       hotspots.map((h) => (h.id === zoneId ? {...h, action} : h)),
     );
-  };
-
-  const handleCreateNewZone = () => {
-    if (!onUpdateHotspots) return;
-    const action = parseActionValue(newZoneAction);
-    const trimmed = newZoneLabel.trim() || `Zone (${formatActionShort(action)})`;
-    const id = `custom-${Date.now().toString(36)}`;
-    const newZone: HomeHotspot = {
-      id,
-      label: trimmed,
-      leftPct: 38.25,
-      topPct: 44.5,
-      widthPct: 23.5,
-      heightPct: 11.0,
-      action,
-    };
-    onUpdateHotspots([...hotspots, newZone]);
-    setSelectedZoneId(id);
-    setNewZoneLabel('');
-    setShowNewZoneForm(false);
-    setShowHotspotOverlay(true);
   };
 
   const handleDeleteZone = (zoneId: string) => {
@@ -621,10 +629,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   }
 
   const tabs: {id: SettingTab; label: string}[] = [
-    {id: 'main-page', label: 'Main Page'},
-    {id: 'list', label: 'List'},
-    {id: 'calculator', label: 'Calculator'},
     {id: 'lock-screen', label: 'Lock Screen'},
+    {id: 'note', label: 'Note'},
+    {id: 'calculator', label: 'Calculator'},
+    {id: 'main-page', label: 'Main Page'},
   ];
 
   // UNIFIED SETTING PAGE WITH HORIZONTAL TABS
@@ -693,30 +701,21 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
             {/* Main Page: App Mapping Preview + Singular Direction Pad */}
             <section className="rounded-2xl bg-white p-3.5 sm:p-5 shadow-xs">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display flex items-center gap-1.5 text-[15px] sm:text-base font-semibold text-neutral-900">
                   <SlidersHorizontal className="h-4 w-4 text-neutral-500" />
                   <span>Main Page</span>
                 </h2>
                 <div className="flex items-center gap-1.5">
-                  {onUpdateHotspots && (
+                  {selectedZoneId !== 'all' && (
                     <button
                       type="button"
-                      onClick={() => setShowNewZoneForm((v) => !v)}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-neutral-900 px-2.5 text-xs font-semibold text-white hover:bg-neutral-800"
+                      onClick={() => setSelectedZoneId('all')}
+                      className="min-h-[34px] rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>New Zone</span>
+                      All Zones
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setShowHotspotOverlay((v) => !v)}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>{showHotspotOverlay ? 'Hide' : 'Show'}</span>
-                  </button>
                   <button
                     type="button"
                     onClick={handleResetZoneOrAll}
@@ -726,88 +725,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </button>
                 </div>
               </div>
-
-              {/* Target Selector Row: All Zones vs Individual Touch Zone */}
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Select touch zone to adjust"
-                  value={selectedZoneId}
-                  onChange={(e) => setSelectedZoneId(e.target.value)}
-                  className="flex-1 min-w-[180px] rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] font-medium text-neutral-900 focus:border-amber-400 focus:outline-none"
-                >
-                  <option value="all">All Zones (Global Alignment)</option>
-                  {hotspots.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.label} [{formatActionShort(h.action)}]
-                    </option>
-                  ))}
-                </select>
-
-                {selectedZoneId !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedZoneId('all')}
-                    className="rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-                  >
-                    All Zones
-                  </button>
-                )}
-              </div>
-
-              {/* Inline Create New Touch Zone Form */}
-              {showNewZoneForm && onUpdateHotspots && (
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-amber-900">
-                      Create New Touch Zone
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewZoneForm(false)}
-                      aria-label="Close new zone form"
-                      className="text-amber-700 hover:text-amber-900"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                    <input
-                      type="text"
-                      value={newZoneLabel}
-                      onChange={(e) => setNewZoneLabel(e.target.value)}
-                      placeholder="Zone name (e.g. Messages, Safari)"
-                      className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
-                    />
-                    <select
-                      aria-label="New zone action"
-                      value={newZoneAction}
-                      onChange={(e) => setNewZoneAction(e.target.value)}
-                      className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
-                    >
-                      <option value="digit:0">Digit 0</option>
-                      <option value="digit:1">Digit 1</option>
-                      <option value="digit:2">Digit 2</option>
-                      <option value="digit:3">Digit 3</option>
-                      <option value="digit:4">Digit 4</option>
-                      <option value="digit:5">Digit 5</option>
-                      <option value="digit:6">Digit 6</option>
-                      <option value="digit:7">Digit 7</option>
-                      <option value="digit:8">Digit 8</option>
-                      <option value="digit:9">Digit 9</option>
-                      <option value="user">Notes (User Mode)</option>
-                      <option value="admin">Setting</option>
-                      <option value="clear">Clear (AC)</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={handleCreateNewZone}
-                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
-                    >
-                      Add Zone
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <div className="flex items-center justify-center gap-3 sm:gap-8">
                 {/* App Mapping Preview (tap any zone to select it individually) */}
@@ -819,8 +736,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-fill"
                     />
-                    {showHotspotOverlay &&
-                      hotspots.map((hotspot) => {
+                    {hotspots.map((hotspot) => {
                         const style = applyCalibration(hotspot, calibration);
                         const isSelected = selectedZoneId === hotspot.id;
                         const isDimmed =
@@ -828,6 +744,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         const isSpecial =
                           hotspot.action.type === 'admin' ||
                           hotspot.action.type === 'user' ||
+                          hotspot.action.type === 'calculator' ||
+                          hotspot.action.type === 'lock-screen' ||
                           hotspot.action.type === 'clear';
                         return (
                           <button
@@ -850,8 +768,12 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                 : hotspot.action.type === 'admin'
                                   ? 'SETTING'
                                   : hotspot.action.type === 'user'
-                                    ? 'NOTES'
-                                    : 'AC'}
+                                    ? 'NOTE'
+                                    : hotspot.action.type === 'calculator'
+                                      ? 'CALC'
+                                      : hotspot.action.type === 'lock-screen'
+                                        ? 'LOCK'
+                                        : 'AC'}
                             </span>
                           </button>
                         );
@@ -1056,7 +978,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="digit:7">Digit 7</option>
                       <option value="digit:8">Digit 8</option>
                       <option value="digit:9">Digit 9</option>
-                      <option value="user">Notes (User)</option>
+                      <option value="user">Note (User)</option>
+                      <option value="calculator">Calculator (User)</option>
+                      <option value="lock-screen">Lock Screen (User)</option>
                       <option value="admin">Setting</option>
                       <option value="clear">Clear (AC)</option>
                     </select>
@@ -1193,8 +1117,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
           </div>
         )}
 
-        {/* TAB 2: LIST (ALL LIST EDITING TOOLS) */}
-        {activeTab === 'list' && (
+        {/* TAB 2: NOTE (ALL NOTE EDITING TOOLS) */}
+        {activeTab === 'note' && (
           <div className="mt-4 space-y-4">
             {(onUpdateFolderTitle || onUpdateTimestampHeaderText) && (
               <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
@@ -1350,16 +1274,171 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
         {/* TAB 3: CALCULATOR */}
         {activeTab === 'calculator' && (
-          <div className="mt-4">
-            <section className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-[#D99B00]">
-                <Calculator className="h-6 w-6" />
+          <div className="mt-4 space-y-4">
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                    <Calculator className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                      Calculator Settings
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Triggered via Calculator app icon on Main Page
+                    </p>
+                  </div>
+                </div>
+
+                {onEnterMode && (
+                  <button
+                    type="button"
+                    onClick={() => onEnterMode('calculator')}
+                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                  >
+                    Open Calculator
+                  </button>
+                )}
               </div>
-              <h2 className="mt-3 font-display text-lg font-semibold text-neutral-900">
-                Calculator
-              </h2>
-              <p className="mt-1 text-sm text-neutral-500">
-                Calculator page settings will appear here.
+
+              <div className="divide-y divide-neutral-100">
+                {/* Silent Notification on Equals */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Send Silent Notification on &ldquo;=&rdquo;
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Sends keyed numbers &amp; operations to Lock Screen when &ldquo;=&rdquo; is pressed (top-right icon: 6 dots ON, 9 dots OFF).
+                    </p>
+                  </div>
+                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={calculatorSettings.notifyEnabled}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        onUpdateCalculatorSettings?.({
+                          ...calculatorSettings,
+                          notifyEnabled: checked,
+                        });
+                        if (checked) {
+                          await requestNotificationPermission();
+                          setNotifPerm(getNotificationPermissionState());
+                        }
+                      }}
+                      className="peer sr-only"
+                    />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                  </label>
+                </div>
+
+                {/* Permission Status & Test */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Lock Screen Notification Permission
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      {notifPerm === 'granted'
+                        ? 'Granted (silent notifications ready)'
+                        : notifPerm === 'denied'
+                          ? 'Denied — enable in device Settings > Notifications'
+                          : notifPerm === 'unsupported'
+                            ? 'Add to Home Screen on iOS for PWA notifications'
+                            : 'Tap Test to allow silent Lock Screen notifications'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await requestNotificationPermission();
+                      setNotifPerm(getNotificationPermissionState());
+                      await dispatchSilentNotification({
+                        title: 'Calculator',
+                        body: '12 + 34 × 56',
+                        tag: 'calc-test-peek',
+                        ntfyTopic: calculatorSettings.ntfyTopic,
+                      });
+                    }}
+                    className="shrink-0 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                  >
+                    Test
+                  </button>
+                </div>
+
+                {/* ntfy.sh Topic */}
+                <div className="py-3">
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                    Optional ntfy.sh Topic (Silent Push)
+                  </label>
+                  <input
+                    type="text"
+                    value={calculatorSettings.ntfyTopic}
+                    onChange={(e) =>
+                      onUpdateCalculatorSettings?.({
+                        ...calculatorSettings,
+                        ntfyTopic: e.target.value,
+                      })
+                    }
+                    placeholder="calc-peek-194277"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-neutral-400">
+                    Also adjustable inside Calculator via C/AC &rarr; hold top-right icon 1.5s.
+                  </p>
+                </div>
+
+                {/* Force on Equals */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Force Home Secret Number on &ldquo;=&rdquo;
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Auto-arms 2 digits keyed on Main Page (or arm inside Calculator via AC &rarr; digits &rarr; Clock).
+                    </p>
+                  </div>
+                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={calculatorSettings.forceOnEquals}
+                      onChange={(e) =>
+                        onUpdateCalculatorSettings?.({
+                          ...calculatorSettings,
+                          forceOnEquals: e.target.checked,
+                        })
+                      }
+                      className="peer sr-only"
+                    />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                  </label>
+                </div>
+
+                {/* Test Override Secret Number */}
+                <div className="py-3">
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                    Test Fixed Secret Number (Override)
+                  </label>
+                  <input
+                    type="number"
+                    value={calculatorSettings.fixedSecretNumber ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      onUpdateCalculatorSettings?.({
+                        ...calculatorSettings,
+                        fixedSecretNumber: val ? parseInt(val, 10) : null,
+                      });
+                    }}
+                    placeholder="Leave empty to use 2 digits keyed on Home Screen"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <p className="rounded-xl bg-neutral-50 p-3 text-xs leading-relaxed text-neutral-500">
+                Tip: In Calculator, tap the bottom home indicator bar (or swipe up from it) to return to the Main Page.
               </p>
             </section>
           </div>
@@ -1367,23 +1446,322 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
         {/* TAB 4: LOCK SCREEN */}
         {activeTab === 'lock-screen' && (
-          <div className="mt-4">
-            <section className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-[#D99B00]">
-                <Lock className="h-6 w-6" />
+          <div className="mt-4 space-y-4">
+            {/* Hidden custom wallpaper input */}
+            <input
+              ref={wallpaperInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const optimized = await optimizeImageForUpload(file);
+                  onUpdateLockScreenSettings?.({
+                    ...lockScreenSettings,
+                    customWallpaper: optimized,
+                    wallpaperPreset: 'custom',
+                  });
+                } catch {
+                  // Ignore invalid image
+                } finally {
+                  if (wallpaperInputRef.current) {
+                    wallpaperInputRef.current.value = '';
+                  }
+                }
+              }}
+            />
+
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                      Lock Screen Settings
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Unlocking directs to Main Page · 3x tap Emergency for Setting
+                    </p>
+                  </div>
+                </div>
+
+                {onEnterMode && (
+                  <button
+                    type="button"
+                    onClick={() => onEnterMode('lock-screen')}
+                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                  >
+                    Open Lock Screen
+                  </button>
+                )}
               </div>
-              <h2 className="mt-3 font-display text-lg font-semibold text-neutral-900">
-                Lock Screen
-              </h2>
-              <p className="mt-1 text-sm text-neutral-500">
-                Lock Screen page settings will appear here.
-              </p>
+
+              <div className="divide-y divide-neutral-100">
+                {/* Recorded 1st Code Peek & Clear */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Last Recorded 1st Passcode
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Captured from 1st 4-digit passcode entry
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-neutral-100 px-2.5 py-1 font-mono text-sm font-bold tracking-widest text-emerald-700">
+                      {lockScreenSettings.recordedCode || 'None'}
+                    </span>
+                    {lockScreenSettings.recordedCode && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateLockScreenSettings?.({
+                            ...lockScreenSettings,
+                            recordedCode: '',
+                          })
+                        }
+                        className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-100"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Unlock Mode */}
+                <div className="flex items-center justify-between py-3 gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900">
+                      Passcode Unlock Behavior
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      2-Attempt records 1st code &amp; shakes, then unlocks on 2nd entry
+                    </p>
+                  </div>
+                  <select
+                    value={lockScreenSettings.unlockMode}
+                    onChange={(e) =>
+                      onUpdateLockScreenSettings?.({
+                        ...lockScreenSettings,
+                        unlockMode: e.target.value as
+                          | 'two-attempt'
+                          | 'one-attempt',
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="two-attempt">2-Attempt (Record 1st)</option>
+                    <option value="one-attempt">1-Attempt (Instant)</option>
+                  </select>
+                </div>
+
+                {/* Optional Fixed 4-Digit PIN */}
+                <div className="py-3">
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                    Required Unlock PIN (Optional 4 digits)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={lockScreenSettings.fixedPasscode}
+                    onChange={(e) =>
+                      onUpdateLockScreenSettings?.({
+                        ...lockScreenSettings,
+                        fixedPasscode: e.target.value.replace(/\D/g, '').slice(0, 4),
+                      })
+                    }
+                    placeholder="Leave blank so any 4 digits unlock"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+
+                {/* Send Silent Passcode Notification */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Silent Passcode Notification
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Sends 1st entered 4-digit passcode via silent PWA notification
+                    </p>
+                  </div>
+                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={lockScreenSettings.silentNotif}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        onUpdateLockScreenSettings?.({
+                          ...lockScreenSettings,
+                          silentNotif: checked,
+                        });
+                        if (checked) {
+                          await requestNotificationPermission();
+                          setNotifPerm(getNotificationPermissionState());
+                        }
+                      }}
+                      className="peer sr-only"
+                    />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                  </label>
+                </div>
+
+                {/* Notification Delay & Webhook */}
+                <div className="flex items-center justify-between py-3 gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900">
+                      Notification Delay
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Wait before firing after 1st passcode entry
+                    </p>
+                  </div>
+                  <select
+                    value={String(lockScreenSettings.notifDelayMs)}
+                    onChange={(e) =>
+                      onUpdateLockScreenSettings?.({
+                        ...lockScreenSettings,
+                        notifDelayMs: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="0">Immediate</option>
+                    <option value="2000">2 seconds</option>
+                    <option value="5000">5 seconds</option>
+                    <option value="10000">10 seconds</option>
+                  </select>
+                </div>
+
+                <div className="py-3">
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                    Optional Webhook / ntfy.sh URL
+                  </label>
+                  <input
+                    type="url"
+                    value={lockScreenSettings.webhookUrl}
+                    onChange={(e) =>
+                      onUpdateLockScreenSettings?.({
+                        ...lockScreenSettings,
+                        webhookUrl: e.target.value,
+                      })
+                    }
+                    placeholder="https://ntfy.sh/your-private-topic"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                {/* Wallpaper Preset & Custom Wallpaper */}
+                <div className="flex items-center justify-between py-3 gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900">
+                      Lock Screen Wallpaper
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Starry Night, Deep Ocean, Midnight, or Custom Photo
+                    </p>
+                  </div>
+                  <select
+                    value={lockScreenSettings.wallpaperPreset}
+                    onChange={(e) =>
+                      onUpdateLockScreenSettings?.({
+                        ...lockScreenSettings,
+                        wallpaperPreset: e.target.value as
+                          | 'starry'
+                          | 'ocean'
+                          | 'midnight'
+                          | 'custom',
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="starry">Starry Night</option>
+                    <option value="ocean">Deep Ocean</option>
+                    <option value="midnight">Midnight</option>
+                    <option value="custom">Custom Photo</option>
+                  </select>
+                </div>
+
+                {lockScreenSettings.wallpaperPreset === 'custom' && (
+                  <div className="flex items-center justify-between py-3">
+                    <div>
+                      <p className="text-sm font-medium text-neutral-900">
+                        Custom Wallpaper Photo
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        {lockScreenSettings.customWallpaper
+                          ? 'Custom photo saved locally'
+                          : 'Choose a photo from your device'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => wallpaperInputRef.current?.click()}
+                      className="rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                    >
+                      Choose
+                    </button>
+                  </div>
+                )}
+
+                {/* Status Bar & Dynamic Island */}
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Lock Screen Status Bar
+                    </label>
+                    <select
+                      value={lockScreenSettings.statusBarMode}
+                      onChange={(e) =>
+                        onUpdateLockScreenSettings?.({
+                          ...lockScreenSettings,
+                          statusBarMode: e.target.value as
+                            | 'auto'
+                            | 'show'
+                            | 'hide',
+                        })
+                      }
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="auto">Auto (Hide in Standalone)</option>
+                      <option value="show">Always Show</option>
+                      <option value="hide">Always Hide</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Dynamic Island Pill
+                    </label>
+                    <select
+                      value={lockScreenSettings.islandMode}
+                      onChange={(e) =>
+                        onUpdateLockScreenSettings?.({
+                          ...lockScreenSettings,
+                          islandMode: e.target.value as 'auto' | 'show' | 'hide',
+                        })
+                      }
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="auto">Auto (Hide in Standalone)</option>
+                      <option value="show">Always Show</option>
+                      <option value="hide">Always Hide</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
             </section>
           </div>
         )}
       </main>
 
-      {activeTab === 'list' && (
+      {activeTab === 'note' && (
         <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-[#F2F2F7]/90 backdrop-blur-md safe-pb">
           <div className="mx-auto flex h-12 max-w-4xl items-center justify-between px-4">
             <div className="w-11" />
@@ -1405,6 +1783,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
           </div>
         </footer>
       )}
+
     </div>
   );
 };

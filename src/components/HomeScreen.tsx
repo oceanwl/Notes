@@ -9,6 +9,8 @@ interface HomeScreenProps {
   hotspots?: HomeHotspot[];
   onEnterAdmin: () => void;
   onEnterUser: (secretNumber: number | null) => void;
+  onEnterCalculator: (secretNumber: number | null) => void;
+  onEnterLockScreen: (secretNumber: number | null) => void;
 }
 
 export function applyCalibration(
@@ -48,6 +50,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   hotspots = HOME_HOTSPOTS,
   onEnterAdmin,
   onEnterUser,
+  onEnterCalculator,
+  onEnterLockScreen,
 }) => {
   const [digitBuffer, setDigitBuffer] = useState<string>('');
   const [imgSrc, setImgSrc] = useState<string>(screenshotUrl);
@@ -80,8 +84,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onEnterUser(secretNumber);
         break;
       }
+      case 'calculator': {
+        const secretNumber =
+          digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
+        setDigitBuffer('');
+        onEnterCalculator(secretNumber);
+        break;
+      }
+      case 'lock-screen': {
+        const secretNumber =
+          digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
+        setDigitBuffer('');
+        onEnterLockScreen(secretNumber);
+        break;
+      }
     }
   };
+
 
   return (
     <div

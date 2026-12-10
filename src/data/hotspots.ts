@@ -1,6 +1,8 @@
 export type HotspotAction =
   | {type: 'admin'}
   | {type: 'user'}
+  | {type: 'calculator'}
+  | {type: 'lock-screen'}
   | {type: 'clear'}
   | {type: 'digit'; digit: string};
 
@@ -84,6 +86,15 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'digit', digit: '6'},
   },
   {
+    id: 'calculator',
+    label: 'Calculator (User Mode)',
+    leftPct: 2.5,
+    topPct: 53.5,
+    widthPct: 23.5,
+    heightPct: 11.0,
+    action: {type: 'calculator'},
+  },
+  {
     id: 'google',
     label: 'Google (1)',
     leftPct: 26.5,
@@ -137,4 +148,14 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     heightPct: 11.5,
     action: {type: 'clear'},
   },
+  {
+    id: 'dock-lock',
+    label: 'Lock Screen (User Mode)',
+    leftPct: 73.5,
+    topPct: 87.0,
+    widthPct: 23.5,
+    heightPct: 11.5,
+    action: {type: 'lock-screen'},
+  },
 ];
+
