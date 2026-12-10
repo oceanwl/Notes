@@ -18,18 +18,23 @@ import {
   loadHomeScreenshot,
   loadHotspots,
   loadNotes,
+  loadTimestampHeaderText,
   resetHomeScreenshot,
   saveCalibration,
   saveFolderTitle,
   saveHomeScreenshot,
   saveHotspots,
   saveNotes,
+  saveTimestampHeaderText,
 } from './utils/storage';
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>('home');
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
   const [folderTitle, setFolderTitle] = useState<string>(() => loadFolderTitle());
+  const [timestampHeaderText, setTimestampHeaderText] = useState<string>(() =>
+    loadTimestampHeaderText(),
+  );
   const [activeSecretNumber, setActiveSecretNumber] = useState<number | null>(null);
   const [screenshotUrl, setScreenshotUrl] = useState<string>(
     DEFAULT_SCREENSHOT_PATH,
@@ -146,6 +151,11 @@ export default function App() {
     saveHotspots(next);
   };
 
+  const handleUpdateTimestampHeaderText = (text: string) => {
+    setTimestampHeaderText(text);
+    saveTimestampHeaderText(text);
+  };
+
   return (
     <>
       {mode === 'home' && (
@@ -162,6 +172,8 @@ export default function App() {
         <UserNotesView
           folderTitle={folderTitle}
           onUpdateFolderTitle={handleUpdateFolderTitle}
+          timestampHeaderText={timestampHeaderText}
+          onUpdateTimestampHeaderText={handleUpdateTimestampHeaderText}
           resolvedNotes={userResolvedNotes}
           onBackToHome={() => setMode('home')}
           onUpdateNote={handleUpdateNote}
@@ -174,6 +186,8 @@ export default function App() {
           notes={notes}
           folderTitle={folderTitle}
           onUpdateFolderTitle={handleUpdateFolderTitle}
+          timestampHeaderText={timestampHeaderText}
+          onUpdateTimestampHeaderText={handleUpdateTimestampHeaderText}
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           hotspots={hotspots}

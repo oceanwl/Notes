@@ -15,6 +15,8 @@ import {getNonEmptyLines} from '../utils/listEngine';
 interface UserNotesViewProps {
   folderTitle: string;
   onUpdateFolderTitle: (title: string) => void;
+  timestampHeaderText?: string;
+  onUpdateTimestampHeaderText?: (text: string) => void;
   resolvedNotes: ResolvedNoteView[];
   onBackToHome: () => void;
   onUpdateNote: (note: NoteItem) => void;
@@ -56,6 +58,7 @@ function getPreviewSnippet(resolved: ResolvedNoteView): string {
 export const UserNotesView: React.FC<UserNotesViewProps> = ({
   folderTitle,
   onUpdateFolderTitle,
+  timestampHeaderText = '',
   resolvedNotes,
   onBackToHome,
   onUpdateNote,
@@ -67,7 +70,6 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [showInterfaceModal, setShowInterfaceModal] = useState(false);
   const [editingCustomDate, setEditingCustomDate] = useState(false);
-  const [customDateText, setCustomDateText] = useState('');
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -221,7 +223,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         {/* Transparent status bar header: white background flows all the way to the top */}
         <header
           className="sticky top-0 z-40 flex items-center justify-between bg-white/95 px-3 pb-2.5 border-b border-neutral-100/80 shrink-0 backdrop-blur-md"
-          style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 3mm)'}}
+          style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 4mm)'}}
         >
           <button
             type="button"
@@ -272,8 +274,9 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           }}
         >
           <main
-            className="mx-auto w-full max-w-3xl px-5 pt-5 bg-white"
+            className="mx-auto w-full max-w-3xl px-5 bg-white"
             style={{
+              paddingTop: 'calc(1.25rem - 3mm)',
               paddingBottom: 'max(env(safe-area-inset-bottom), 28px)',
             }}
           >
@@ -283,9 +286,14 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                 <div className="inline-flex items-center gap-2">
                   <input
                     type="text"
-                    value={customDateText}
-                    onChange={(e) => setCustomDateText(e.target.value)}
-                    placeholder="e.g. Today at 10:14 AM"
+                    value={note.customDateText ?? timestampHeaderText ?? ''}
+                    onChange={(e) =>
+                      onUpdateNote({
+                        ...note,
+                        customDateText: e.target.value,
+                      })
+                    }
+                    placeholder={formatFullTimestamp(note.updatedAt)}
                     className="rounded-lg border border-neutral-300 px-3 py-1 text-[15px] text-neutral-800 focus:outline-none"
                   />
                   <button
@@ -299,14 +307,13 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setCustomDateText(formatFullTimestamp(note.updatedAt));
-                    setEditingCustomDate(true);
-                  }}
+                  onClick={() => setEditingCustomDate(true)}
                   title="Click to edit timestamp header"
                   className="text-[15px] sm:text-[16px] font-medium text-neutral-400 hover:text-neutral-700 transition-colors"
                 >
-                  {customDateText || formatFullTimestamp(note.updatedAt)}
+                  {note.customDateText ||
+                    timestampHeaderText ||
+                    formatFullTimestamp(note.updatedAt)}
                 </button>
               )}
             </div>
@@ -436,14 +443,28 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      value={customDateText || formatFullTimestamp(note.updatedAt)}
-                      onChange={(e) => setCustomDateText(e.target.value)}
+                      value={
+                        note.customDateText ??
+                        timestampHeaderText ??
+                        formatFullTimestamp(note.updatedAt)
+                      }
+                      onChange={(e) =>
+                        onUpdateNote({
+                          ...note,
+                          customDateText: e.target.value,
+                        })
+                      }
                       placeholder="e.g. June 15, 2026 at 2:30 PM"
                       className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] text-neutral-900 focus:outline-none focus:border-amber-400"
                     />
                     <button
                       type="button"
-                      onClick={() => setCustomDateText(formatFullTimestamp(Date.now()))}
+                      onClick={() =>
+                        onUpdateNote({
+                          ...note,
+                          customDateText: formatFullTimestamp(Date.now()),
+                        })
+                      }
                       className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
                     >
                       Now
@@ -488,7 +509,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       {/* Top Navigation Bar with Transparent Status Bar Padding */}
       <header
         className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/85 px-3 pb-2 border-b border-neutral-300/60 backdrop-blur-md shrink-0"
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 3mm)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 4mm)'}}
       >
         <button
           type="button"
@@ -512,7 +533,10 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
       {/* Folder Scrollable Content */}
       <div className="flex-1 w-full overflow-y-auto bg-[#F2F2F7]">
-        <main className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5">
+        <main
+          className="mx-auto w-full max-w-3xl px-4 pb-28"
+          style={{paddingTop: 'calc(1.25rem - 3mm)'}}
+        >
           <div className="flex items-baseline justify-between px-1 pt-2">
             <h1 className="font-display text-[40px] sm:text-[44px] font-black leading-tight tracking-tight text-neutral-900">
               {folderTitle}

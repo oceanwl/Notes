@@ -43,6 +43,8 @@ interface AdminNotesViewProps {
   notes: NoteItem[];
   folderTitle?: string;
   onUpdateFolderTitle?: (title: string) => void;
+  timestampHeaderText?: string;
+  onUpdateTimestampHeaderText?: (text: string) => void;
   screenshotUrl: string;
   calibration: HotspotCalibration;
   hotspots?: HomeHotspot[];
@@ -89,6 +91,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   notes,
   folderTitle = 'List',
   onUpdateFolderTitle,
+  timestampHeaderText = '',
+  onUpdateTimestampHeaderText,
   screenshotUrl,
   calibration,
   hotspots = HOME_HOTSPOTS,
@@ -457,6 +461,50 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         </header>
 
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-12 pt-4">
+          {/* Editable Note Header Timestamp Button */}
+          <div className="mb-3 flex items-center gap-2">
+            <input
+              type="text"
+              value={activeNote.customDateText ?? ''}
+              onChange={(e) =>
+                onUpdateNote({
+                  ...activeNote,
+                  customDateText: e.target.value,
+                })
+              }
+              placeholder={
+                timestampHeaderText ||
+                new Date(activeNote.updatedAt).toLocaleString([], {
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })
+              }
+              aria-label="Note timestamp header button"
+              className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-center text-sm font-medium text-neutral-600 placeholder:text-neutral-400 focus:border-amber-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateNote({
+                  ...activeNote,
+                  customDateText: new Date().toLocaleString([], {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  }),
+                })
+              }
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              Now
+            </button>
+          </div>
+
           <input
             type="text"
             value={activeNote.title}
@@ -1148,18 +1196,67 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         {/* TAB 2: LIST (ALL LIST EDITING TOOLS) */}
         {activeTab === 'list' && (
           <div className="mt-4 space-y-4">
-            {onUpdateFolderTitle && (
-              <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
-                  Folder Name
-                </label>
-                <input
-                  type="text"
-                  value={folderTitle}
-                  onChange={(e) => onUpdateFolderTitle(e.target.value)}
-                  placeholder="List"
-                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-amber-400 focus:outline-none"
-                />
+            {(onUpdateFolderTitle || onUpdateTimestampHeaderText) && (
+              <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
+                {onUpdateFolderTitle && (
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
+                      Folder Name
+                    </label>
+                    <input
+                      type="text"
+                      value={folderTitle}
+                      onChange={(e) => onUpdateFolderTitle(e.target.value)}
+                      placeholder="List"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {onUpdateTimestampHeaderText && (
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
+                      Note Timestamp Button
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={timestampHeaderText}
+                        onChange={(e) =>
+                          onUpdateTimestampHeaderText(e.target.value)
+                        }
+                        placeholder="Auto date & time (or enter custom text)"
+                        className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateTimestampHeaderText(
+                            new Date().toLocaleString([], {
+                              month: 'long',
+                              day: 'numeric',
+                              year: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            }),
+                          )
+                        }
+                        className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                      >
+                        Now
+                      </button>
+                      {timestampHeaderText && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTimestampHeaderText('')}
+                          className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-500 hover:bg-neutral-50"
+                        >
+                          Auto
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </section>
             )}
 

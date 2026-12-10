@@ -5,6 +5,7 @@ export interface NoteItem {
   title: string;
   content: string;
   updatedAt: number;
+  customDateText?: string;
 }
 
 export interface NumberedListEntry {

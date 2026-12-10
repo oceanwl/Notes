@@ -116,6 +116,26 @@ export function saveFolderTitle(title: string): void {
   }
 }
 
+const TIMESTAMP_HEADER_KEY = 'notes_pwa_timestamp_header_v1';
+
+export function loadTimestampHeaderText(): string {
+  try {
+    const val = localStorage.getItem(TIMESTAMP_HEADER_KEY);
+    if (typeof val === 'string') return val;
+  } catch {
+    // Ignore
+  }
+  return '';
+}
+
+export function saveTimestampHeaderText(text: string): void {
+  try {
+    localStorage.setItem(TIMESTAMP_HEADER_KEY, text);
+  } catch {
+    // Ignore
+  }
+}
+
 function openAssetsDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
