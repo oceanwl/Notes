@@ -5,7 +5,51 @@ import {
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
+  type SearchLogItem,
+  type SearchSettings,
 } from '../types';
+
+export const GOOGLE_SEARCH_BASE_URL =
+  'https://www.google.com/search?sca_esv=77ddc474763eb8ac&output=search&tbm=isch&tbo=u&sa=X&ved=2ahUKEwjPqqPgkbyYAxW8SGwGHUw_FDcQ0tQDKAF6BAgBEAQ';
+
+export const GOOGLE_WEBHP_BASE_URL =
+  'https://www.google.com/webhp?sca_esv=77ddc474763eb8ac&output=search&tbm=isch&tbo=u&sa=X&ved=2ahUKEwjPqqPgkbyYAxW8SGwGHUw_FDcQ0tQDKAF6BAgBEAQ';
+
+export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
+  notificationTitle: 'Google Images',
+  notificationDelayMs: 1200,
+  silentNotification: true,
+  ntfyTopic: '',
+  webhookUrl: '',
+  redirectMode: 'search',
+  customBaseUrl: GOOGLE_SEARCH_BASE_URL,
+  safariBarMode: 'auto',
+  regionLabel: 'Singapore',
+};
+
+export function buildImageSearchUrl(
+  query: string,
+  settings: SearchSettings,
+  isWebTab = false,
+): string {
+  const trimmed = query.trim();
+  if (isWebTab) {
+    return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
+  }
+
+  let base = GOOGLE_SEARCH_BASE_URL;
+  if (settings.redirectMode === 'webhp') {
+    base = GOOGLE_WEBHP_BASE_URL;
+  } else if (
+    settings.redirectMode === 'custom' &&
+    settings.customBaseUrl.trim()
+  ) {
+    base = settings.customBaseUrl.trim();
+  }
+
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}q=${encodeURIComponent(trimmed)}`;
+}
 
 export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
   notifyEnabled: true,
@@ -33,6 +77,8 @@ const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
 const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
 const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
+const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
+const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -161,6 +207,48 @@ export function loadLockScreenSettings(): LockScreenSettings {
 export function saveLockScreenSettings(settings: LockScreenSettings): void {
   try {
     localStorage.setItem(LOCK_SCREEN_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSearchSettings(): SearchSettings {
+  try {
+    const raw = localStorage.getItem(SEARCH_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {...DEFAULT_SEARCH_SETTINGS, ...parsed};
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_SEARCH_SETTINGS;
+}
+
+export function saveSearchSettings(settings: SearchSettings): void {
+  try {
+    localStorage.setItem(SEARCH_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSearchLog(): SearchLogItem[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_LOG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+export function saveSearchLog(items: SearchLogItem[]): void {
+  try {
+    localStorage.setItem(SEARCH_LOG_KEY, JSON.stringify(items));
   } catch {
     // Ignore
   }

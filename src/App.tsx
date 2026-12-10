@@ -4,6 +4,7 @@ import {CalculatorView} from './components/CalculatorView';
 import {HomeScreen} from './components/HomeScreen';
 import {LockScreenView} from './components/LockScreenView';
 import {OfflineIndicator} from './components/OfflineIndicator';
+import {SearchView} from './components/SearchView';
 import {UserNotesView} from './components/UserNotesView';
 import {DEFAULT_SCREENSHOT_PATH} from './data/defaultNotes';
 import type {HomeHotspot} from './data/hotspots';
@@ -14,6 +15,8 @@ import type {
   LockScreenSettings,
   NoteItem,
   ResolvedNoteView,
+  SearchLogItem,
+  SearchSettings,
 } from './types';
 import {resolveNoteForUserMode} from './utils/listEngine';
 import {
@@ -24,6 +27,8 @@ import {
   loadHotspots,
   loadLockScreenSettings,
   loadNotes,
+  loadSearchLog,
+  loadSearchSettings,
   loadTimestampHeaderText,
   resetHomeScreenshot,
   saveCalibration,
@@ -33,13 +38,15 @@ import {
   saveHotspots,
   saveLockScreenSettings,
   saveNotes,
+  saveSearchLog,
+  saveSearchSettings,
   saveTimestampHeaderText,
 } from './utils/storage';
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>('home');
   const [exitingMode, setExitingMode] = useState<
-    'lock-screen' | 'user' | 'calculator' | null
+    'lock-screen' | 'user' | 'calculator' | 'search' | null
   >(null);
   const [homeFadingOut, setHomeFadingOut] = useState(false);
   const [skipEnterForApp, setSkipEnterForApp] = useState(false);
@@ -55,6 +62,12 @@ export default function App() {
     useState<CalculatorSettings>(() => loadCalculatorSettings());
   const [lockScreenSettings, setLockScreenSettings] =
     useState<LockScreenSettings>(() => loadLockScreenSettings());
+  const [searchSettings, setSearchSettings] = useState<SearchSettings>(() =>
+    loadSearchSettings(),
+  );
+  const [searchLog, setSearchLog] = useState<SearchLogItem[]>(() =>
+    loadSearchLog(),
+  );
   const [activeSecretNumber, setActiveSecretNumber] = useState<number | null>(null);
   const [screenshotUrl, setScreenshotUrl] = useState<string>(
     DEFAULT_SCREENSHOT_PATH,
@@ -72,6 +85,7 @@ export default function App() {
     let bg = '#F2F2F7';
     if (mode === 'home') bg = '#072462';
     else if (mode === 'calculator') bg = '#000000';
+    else if (mode === 'search') bg = '#ffffff';
     else if (mode === 'lock-screen') {
       bg =
         lockScreenSettings.wallpaperPreset === 'ocean'
@@ -138,7 +152,10 @@ export default function App() {
       return;
     }
 
-    if ((mode === 'user' || mode === 'calculator') && nextMode === 'home') {
+    if (
+      (mode === 'user' || mode === 'calculator' || mode === 'search') &&
+      nextMode === 'home'
+    ) {
       const prevMode = mode;
       setHomeFadingOut(false);
       setExitingMode(prevMode);
@@ -151,10 +168,11 @@ export default function App() {
     }
 
     setExitingMode(null);
-    const fromHomeToCalcOrNote =
-      mode === 'home' && (nextMode === 'calculator' || nextMode === 'user');
+    const fromHomeToApp =
+      mode === 'home' &&
+      (nextMode === 'calculator' || nextMode === 'user' || nextMode === 'search');
 
-    if (fromHomeToCalcOrNote) {
+    if (fromHomeToApp) {
       setSkipEnterForApp(true);
       setHomeFadingOut(true);
       homeFadeTimerRef.current = window.setTimeout(() => {
@@ -169,7 +187,8 @@ export default function App() {
     if (
       nextMode === 'user' ||
       nextMode === 'calculator' ||
-      nextMode === 'lock-screen'
+      nextMode === 'lock-screen' ||
+      nextMode === 'search'
     ) {
       setViewKey((k) => k + 1);
     }
@@ -206,6 +225,11 @@ export default function App() {
     transitionToMode('lock-screen');
   };
 
+  const handleEnterSearch = (secretNumber: number | null) => {
+    setActiveSecretNumber(secretNumber);
+    transitionToMode('search');
+  };
+
   const handleUpdateCalculatorSettings = (settings: CalculatorSettings) => {
     setCalculatorSettings(settings);
     saveCalculatorSettings(settings);
@@ -214,6 +238,27 @@ export default function App() {
   const handleUpdateLockScreenSettings = (settings: LockScreenSettings) => {
     setLockScreenSettings(settings);
     saveLockScreenSettings(settings);
+  };
+
+  const handleUpdateSearchSettings = (patch: Partial<SearchSettings>) => {
+    setSearchSettings((prev) => {
+      const next = {...prev, ...patch};
+      saveSearchSettings(next);
+      return next;
+    });
+  };
+
+  const handleAddSearchLog = (item: SearchLogItem) => {
+    setSearchLog((prev) => {
+      const next = [item, ...prev].slice(0, 30);
+      saveSearchLog(next);
+      return next;
+    });
+  };
+
+  const handleClearSearchLog = () => {
+    setSearchLog([]);
+    saveSearchLog([]);
   };
 
   const handleRecordPasscode = (code: string) => {
@@ -286,6 +331,7 @@ export default function App() {
   const showUser = mode === 'user' || exitingMode === 'user';
   const showCalculator = mode === 'calculator' || exitingMode === 'calculator';
   const showLockScreen = mode === 'lock-screen' || exitingMode === 'lock-screen';
+  const showSearch = mode === 'search' || exitingMode === 'search';
 
   return (
     <>
@@ -300,6 +346,7 @@ export default function App() {
           onEnterUser={handleEnterUser}
           onEnterCalculator={handleEnterCalculator}
           onEnterLockScreen={handleEnterLockScreen}
+          onEnterSearch={handleEnterSearch}
         />
       )}
 
@@ -343,6 +390,20 @@ export default function App() {
         />
       )}
 
+      {showSearch && (
+        <SearchView
+          key={`search-${viewKey}`}
+          settings={searchSettings}
+          onUpdateSettings={handleUpdateSearchSettings}
+          searchLog={searchLog}
+          onAddLog={handleAddSearchLog}
+          onClearLog={handleClearSearchLog}
+          isExiting={exitingMode === 'search'}
+          skipEnterAnimation={skipEnterForApp}
+          onBackToHome={() => transitionToMode('home')}
+        />
+      )}
+
       {mode === 'admin' && (
         <AdminNotesView
           notes={notes}
@@ -354,6 +415,10 @@ export default function App() {
           onUpdateCalculatorSettings={handleUpdateCalculatorSettings}
           lockScreenSettings={lockScreenSettings}
           onUpdateLockScreenSettings={handleUpdateLockScreenSettings}
+          searchSettings={searchSettings}
+          onUpdateSearchSettings={handleUpdateSearchSettings}
+          searchLog={searchLog}
+          onClearSearchLog={handleClearSearchLog}
           onEnterMode={(targetMode) => transitionToMode(targetMode)}
           screenshotUrl={screenshotUrl}
           calibration={calibration}

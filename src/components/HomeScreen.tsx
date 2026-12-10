@@ -11,6 +11,7 @@ interface HomeScreenProps {
   onEnterUser: (secretNumber: number | null) => void;
   onEnterCalculator: (secretNumber: number | null) => void;
   onEnterLockScreen: (secretNumber: number | null) => void;
+  onEnterSearch: (secretNumber: number | null) => void;
   isBackground?: boolean;
   isFadingOut?: boolean;
 }
@@ -54,6 +55,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onEnterUser,
   onEnterCalculator,
   onEnterLockScreen,
+  onEnterSearch,
   isBackground = false,
   isFadingOut = false,
 }) => {
@@ -116,6 +118,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
         setDigitBuffer('');
         onEnterLockScreen(secretNumber);
+        break;
+      }
+      case 'search': {
+        const secretNumber =
+          digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
+        setDigitBuffer('');
+        onEnterSearch(secretNumber);
         break;
       }
     }

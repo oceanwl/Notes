@@ -6,6 +6,7 @@ import {
   Calculator,
   CheckCircle2,
   ChevronLeft,
+  Globe,
   Hash,
   ImagePlus,
   ListOrdered,
@@ -32,6 +33,10 @@ import type {
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
+  SearchLogItem,
+  SearchRedirectMode,
+  SearchSafariBarMode,
+  SearchSettings,
 } from '../types';
 import {optimizeImageForUpload} from '../utils/imageOptimizer';
 import {
@@ -48,6 +53,7 @@ import {
   DEFAULT_CALCULATOR_SETTINGS,
   DEFAULT_CALIBRATION,
   DEFAULT_LOCK_SCREEN_SETTINGS,
+  DEFAULT_SEARCH_SETTINGS,
 } from '../utils/storage';
 import {applyCalibration} from './HomeScreen';
 import {PWAInstallButton} from './PWAInstallButton';
@@ -62,6 +68,10 @@ interface AdminNotesViewProps {
   onUpdateCalculatorSettings?: (settings: CalculatorSettings) => void;
   lockScreenSettings?: LockScreenSettings;
   onUpdateLockScreenSettings?: (settings: LockScreenSettings) => void;
+  searchSettings?: SearchSettings;
+  onUpdateSearchSettings?: (patch: Partial<SearchSettings>) => void;
+  searchLog?: SearchLogItem[];
+  onClearSearchLog?: () => void;
   onEnterMode?: (mode: AppMode) => void;
   screenshotUrl: string;
   calibration: HotspotCalibration;
@@ -76,7 +86,12 @@ interface AdminNotesViewProps {
   onUpdateCalibration: (cal: HotspotCalibration) => void;
 }
 
-type SettingTab = 'lock-screen' | 'note' | 'calculator' | 'main-page';
+type SettingTab =
+  | 'lock-screen'
+  | 'note'
+  | 'calculator'
+  | 'search'
+  | 'main-page';
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleDateString([], {
@@ -91,6 +106,7 @@ function formatActionShort(action: HotspotAction): string {
   if (action.type === 'user') return 'Note';
   if (action.type === 'calculator') return 'Calc';
   if (action.type === 'lock-screen') return 'Lock';
+  if (action.type === 'search') return 'Search';
   return 'AC';
 }
 
@@ -107,6 +123,7 @@ function parseActionValue(val: string): HotspotAction {
   if (val === 'user') return {type: 'user'};
   if (val === 'calculator') return {type: 'calculator'};
   if (val === 'lock-screen') return {type: 'lock-screen'};
+  if (val === 'search') return {type: 'search'};
   return {type: 'clear'};
 }
 
@@ -120,6 +137,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onUpdateCalculatorSettings,
   lockScreenSettings = DEFAULT_LOCK_SCREEN_SETTINGS,
   onUpdateLockScreenSettings,
+  searchSettings = DEFAULT_SEARCH_SETTINGS,
+  onUpdateSearchSettings,
+  searchLog = [],
+  onClearSearchLog,
   onEnterMode,
   screenshotUrl,
   calibration,
@@ -145,6 +166,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const [showTargetPicker, setShowTargetPicker] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
+  const [searchTestMsg, setSearchTestMsg] = useState<string | null>(null);
+  const [searchRelayMsg, setSearchRelayMsg] = useState<string | null>(null);
   const [isSavingImage, setIsSavingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
@@ -631,6 +654,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     {id: 'lock-screen', label: 'Lock Screen'},
     {id: 'note', label: 'Note'},
     {id: 'calculator', label: 'Calculator'},
+    {id: 'search', label: 'Search'},
     {id: 'main-page', label: 'Main Page'},
   ];
 
@@ -745,6 +769,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           hotspot.action.type === 'user' ||
                           hotspot.action.type === 'calculator' ||
                           hotspot.action.type === 'lock-screen' ||
+                          hotspot.action.type === 'search' ||
                           hotspot.action.type === 'clear';
                         return (
                           <button
@@ -772,7 +797,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                       ? 'CALC'
                                       : hotspot.action.type === 'lock-screen'
                                         ? 'LOCK'
-                                        : 'AC'}
+                                        : hotspot.action.type === 'search'
+                                          ? 'SEARCH'
+                                          : 'AC'}
                             </span>
                           </button>
                         );
@@ -980,6 +1007,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="user">Note (User)</option>
                       <option value="calculator">Calculator (User)</option>
                       <option value="lock-screen">Lock Screen (User)</option>
+                      <option value="search">Search / Safari (User)</option>
                       <option value="admin">Setting</option>
                       <option value="clear">Clear (AC)</option>
                     </select>
@@ -1734,6 +1762,370 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 5: SEARCH */}
+        {activeTab === 'search' && (
+          <div className="mt-4 space-y-4">
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                    <Globe className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                      Search Settings
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Triggered via Safari app icon on Main Page
+                    </p>
+                  </div>
+                </div>
+
+                {onEnterMode && (
+                  <button
+                    type="button"
+                    onClick={() => onEnterMode('search')}
+                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                  >
+                    Open Search
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-neutral-100">
+                {/* Permission Status & Test */}
+                <div className="py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-neutral-900">
+                        Lock-Screen Notification Permission
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        {notifPerm === 'granted'
+                          ? 'Granted (silent search alerts ready)'
+                          : notifPerm === 'denied'
+                            ? 'Denied — enable in device Settings > Notifications'
+                            : notifPerm === 'unsupported'
+                              ? 'Add to Home Screen on iOS for PWA notifications'
+                              : 'Tap Test to allow silent Lock Screen notifications'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await requestNotificationPermission();
+                        setNotifPerm(getNotificationPermissionState());
+                        const res = await dispatchSilentNotification({
+                          title:
+                            searchSettings.notificationTitle || 'Google Images',
+                          body: 'Golden retriever puppy',
+                          tag: 'search-test-peek',
+                          delayMs: searchSettings.notificationDelayMs,
+                          silent: searchSettings.silentNotification,
+                        });
+                        if (res.notified) {
+                          const delaySec = (
+                            searchSettings.notificationDelayMs / 1000
+                          ).toFixed(1);
+                          setSearchTestMsg(
+                            `Silent alert scheduled (${delaySec}s delay). Lock screen to preview.`,
+                          );
+                        } else {
+                          setSearchTestMsg(
+                            'Enable notification permission first (or install to iPhone Home Screen).',
+                          );
+                        }
+                      }}
+                      className="shrink-0 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                    >
+                      Test
+                    </button>
+                  </div>
+                  {searchTestMsg && (
+                    <p className="rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
+                      {searchTestMsg}
+                    </p>
+                  )}
+                </div>
+
+                {/* Notification Title */}
+                <div className="py-3">
+                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                    Notification Title
+                  </label>
+                  <input
+                    type="text"
+                    value={searchSettings.notificationTitle}
+                    onChange={(e) =>
+                      onUpdateSearchSettings?.({
+                        notificationTitle: e.target.value,
+                      })
+                    }
+                    placeholder="Google Images"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                {/* Delivery Delay */}
+                <div className="flex items-center justify-between py-3 gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900">
+                      Delivery Delay After Search
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      1.2s lets the redirect open before the alert arrives
+                    </p>
+                  </div>
+                  <select
+                    value={String(searchSettings.notificationDelayMs)}
+                    onChange={(e) =>
+                      onUpdateSearchSettings?.({
+                        notificationDelayMs: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="0">0s (Immediate)</option>
+                    <option value="1200">1.2 seconds</option>
+                    <option value="2500">2.5 seconds</option>
+                    <option value="5000">5.0 seconds</option>
+                  </select>
+                </div>
+
+                {/* Silent Delivery Toggle */}
+                <div className="flex items-center justify-between py-3">
+                  <div className="pr-4">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Silent Delivery
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Send search query without sound or vibration
+                    </p>
+                  </div>
+                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={searchSettings.silentNotification}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({
+                          silentNotification: e.target.checked,
+                        })
+                      }
+                      className="peer sr-only"
+                    />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                  </label>
+                </div>
+
+                {/* Remote Push Relay */}
+                <div className="py-3 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Optional ntfy.sh Topic Name
+                    </label>
+                    <input
+                      type="text"
+                      value={searchSettings.ntfyTopic}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({ntfyTopic: e.target.value})
+                      }
+                      placeholder="e.g. my-private-search-topic"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Custom Webhook URL (POST JSON)
+                    </label>
+                    <input
+                      type="url"
+                      value={searchSettings.webhookUrl}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({webhookUrl: e.target.value})
+                      }
+                      placeholder="https://..."
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (
+                          !searchSettings.ntfyTopic.trim() &&
+                          !searchSettings.webhookUrl.trim()
+                        ) {
+                          setSearchRelayMsg(
+                            'Enter an ntfy.sh topic or webhook URL first.',
+                          );
+                          return;
+                        }
+                        const res = await dispatchSilentNotification({
+                          title:
+                            searchSettings.notificationTitle || 'Google Images',
+                          body: 'Test search term',
+                          tag: 'search-relay-test',
+                          ntfyTopic: searchSettings.ntfyTopic,
+                          webhookUrl: searchSettings.webhookUrl,
+                          delayMs: 0,
+                          silent: searchSettings.silentNotification,
+                          webhookFormat: 'json',
+                        });
+                        setSearchRelayMsg(
+                          res.relayed
+                            ? 'Relay signal dispatched.'
+                            : 'Could not dispatch relay. Check topic or URL.',
+                        );
+                      }}
+                      className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                    >
+                      Test Remote Relay
+                    </button>
+                    {searchRelayMsg && (
+                      <span className="text-xs text-neutral-500">
+                        {searchRelayMsg}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Redirect Endpoint */}
+                <div className="py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-neutral-900">
+                        Redirect Endpoint
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        Target URL opened when submitting a query
+                      </p>
+                    </div>
+                    <select
+                      value={searchSettings.redirectMode}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({
+                          redirectMode: e.target.value as SearchRedirectMode,
+                        })
+                      }
+                      className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="search">Results</option>
+                      <option value="webhp">Webhp URL</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                  {searchSettings.redirectMode === 'custom' && (
+                    <input
+                      type="url"
+                      value={searchSettings.customBaseUrl}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({
+                          customBaseUrl: e.target.value,
+                        })
+                      }
+                      placeholder="https://www.google.com/search?tbm=isch"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    />
+                  )}
+                </div>
+
+                {/* Safari Bottom Toolbar & Region */}
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Bottom Safari Toolbar
+                    </label>
+                    <select
+                      value={searchSettings.safariBarMode}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({
+                          safariBarMode: e.target.value as SearchSafariBarMode,
+                        })
+                      }
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    >
+                      <option value="auto">Auto (PWA)</option>
+                      <option value="always">Always On</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Footer Region Label
+                    </label>
+                    <input
+                      type="text"
+                      value={searchSettings.regionLabel}
+                      onChange={(e) =>
+                        onUpdateSearchSettings?.({regionLabel: e.target.value})
+                      }
+                      placeholder="Singapore"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Recent Search Log */}
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-sm font-semibold text-neutral-900">
+                  Recent Search Log ({searchLog.length})
+                </h3>
+                {searchLog.length > 0 && onClearSearchLog && (
+                  <button
+                    type="button"
+                    onClick={onClearSearchLog}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+
+              {searchLog.length === 0 ? (
+                <p className="text-xs text-neutral-500">
+                  No searches logged yet.
+                </p>
+              ) : (
+                <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200/80">
+                  {searchLog.map((item) => (
+                    <li key={item.id} className="px-3.5 py-2.5">
+                      <div className="text-sm font-medium text-neutral-900 break-words">
+                        {item.query}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-neutral-500 tabular-nums">
+                        <span>
+                          {new Date(item.timestamp).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span>
+                          {item.notified ? 'Local notified' : 'Local skipped'}
+                        </span>
+                        {item.relayed && (
+                          <>
+                            <span aria-hidden="true">&middot;</span>
+                            <span>Relayed</span>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
         )}

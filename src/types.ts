@@ -1,4 +1,33 @@
-export type AppMode = 'home' | 'user' | 'calculator' | 'lock-screen' | 'admin';
+export type AppMode =
+  | 'home'
+  | 'user'
+  | 'calculator'
+  | 'lock-screen'
+  | 'search'
+  | 'admin';
+
+export type SearchRedirectMode = 'search' | 'webhp' | 'custom';
+export type SearchSafariBarMode = 'auto' | 'always' | 'off';
+
+export interface SearchSettings {
+  notificationTitle: string;
+  notificationDelayMs: number;
+  silentNotification: boolean;
+  ntfyTopic: string;
+  webhookUrl: string;
+  redirectMode: SearchRedirectMode;
+  customBaseUrl: string;
+  safariBarMode: SearchSafariBarMode;
+  regionLabel: string;
+}
+
+export interface SearchLogItem {
+  id: string;
+  query: string;
+  timestamp: number;
+  notified: boolean;
+  relayed: boolean;
+}
 
 export interface CalculatorSettings {
   notifyEnabled: boolean;

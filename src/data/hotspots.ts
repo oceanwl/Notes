@@ -3,6 +3,7 @@ export type HotspotAction =
   | {type: 'user'}
   | {type: 'calculator'}
   | {type: 'lock-screen'}
+  | {type: 'search'}
   | {type: 'clear'}
   | {type: 'digit'; digit: string};
 
@@ -147,6 +148,15 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     widthPct: 23.5,
     heightPct: 11.5,
     action: {type: 'clear'},
+  },
+  {
+    id: 'dock-safari',
+    label: 'Safari / Search (User Mode)',
+    leftPct: 50.0,
+    topPct: 87.0,
+    widthPct: 23.5,
+    heightPct: 11.5,
+    action: {type: 'search'},
   },
   {
     id: 'dock-lock',
