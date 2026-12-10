@@ -71,8 +71,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 h-full w-full h-[100dvh] overflow-hidden bg-black select-none">
-      {/* Screenshot covers the whole screen completely with zero letterboxing */}
+    <div
+      className="fixed inset-0 overflow-hidden bg-black select-none"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100%',
+        minHeight: '-webkit-fill-available',
+      }}
+    >
+      {/* Full screen wallpaper stretching edge-to-edge from top of status bar to bottom of phone */}
       {!imgFailed ? (
         <img
           src={imgSrc}
@@ -86,7 +98,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               setImgFailed(true);
             }
           }}
-          className="block h-full w-full object-fill select-none"
+          className="absolute inset-0 block h-full w-full object-fill select-none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100%',
+            height: '100%',
+          }}
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-center text-white/80">

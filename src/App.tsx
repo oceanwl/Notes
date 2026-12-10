@@ -38,23 +38,22 @@ export default function App() {
     ResolvedNoteView[]
   >([]);
 
-  // Update status bar styling: transparent on home screen, solid opaque white on user mode & admin
+  // Update status bar styling: transparent across all pages (home, user mode list, and note pages)
   useEffect(() => {
+    const isHome = mode === 'home';
+    const bg = isHome ? '#000000' : '#FFFFFF';
+    document.body.style.backgroundColor = bg;
+    document.documentElement.style.backgroundColor = bg;
+
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.setAttribute(
-        'content',
-        mode === 'home' ? '#000000' : '#FFFFFF',
-      );
+      themeMeta.setAttribute('content', bg);
     }
     const statusBarMeta = document.querySelector(
       'meta[name="apple-mobile-web-app-status-bar-style"]',
     );
     if (statusBarMeta) {
-      statusBarMeta.setAttribute(
-        'content',
-        mode === 'home' ? 'black-translucent' : 'default',
-      );
+      statusBarMeta.setAttribute('content', 'black-translucent');
     }
   }, [mode]);
 
