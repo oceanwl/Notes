@@ -221,7 +221,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         {/* Transparent status bar header: white background flows all the way to the top */}
         <header
           className="sticky top-0 z-40 flex items-center justify-between bg-white/95 px-3 pb-2.5 border-b border-neutral-100/80 shrink-0 backdrop-blur-md"
-          style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 8mm)'}}
+          style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 3mm)'}}
         >
           <button
             type="button"
@@ -272,9 +272,8 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           }}
         >
           <main
-            className="mx-auto w-full max-w-3xl px-5 bg-white"
+            className="mx-auto w-full max-w-3xl px-5 pt-5 bg-white"
             style={{
-              paddingTop: 'calc(1.25rem + 5mm)',
               paddingBottom: 'max(env(safe-area-inset-bottom), 28px)',
             }}
           >
@@ -489,7 +488,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       {/* Top Navigation Bar with Transparent Status Bar Padding */}
       <header
         className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/85 px-3 pb-2 border-b border-neutral-300/60 backdrop-blur-md shrink-0"
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 8mm)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 14px) + 3mm)'}}
       >
         <button
           type="button"
@@ -513,10 +512,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
       {/* Folder Scrollable Content */}
       <div className="flex-1 w-full overflow-y-auto bg-[#F2F2F7]">
-        <main
-          className="mx-auto w-full max-w-3xl px-4 pb-28"
-          style={{paddingTop: 'calc(1.25rem + 5mm)'}}
-        >
+        <main className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5">
           <div className="flex items-baseline justify-between px-1 pt-2">
             <h1 className="font-display text-[40px] sm:text-[44px] font-black leading-tight tracking-tight text-neutral-900">
               {folderTitle}

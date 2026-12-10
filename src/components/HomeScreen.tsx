@@ -132,7 +132,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onClick={onEnterAdmin}
             className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white"
           >
-            Open Admin Mode to Upload Picture
+            Open Setting to Upload Picture
           </button>
         </div>
       )}
