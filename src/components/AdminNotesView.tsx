@@ -94,6 +94,86 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     [activeNote],
   );
 
+  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
+
+  const activeHotspot = useMemo(
+    () => HOME_HOTSPOTS.find((h) => h.id === selectedHotspotId) ?? null,
+    [selectedHotspotId],
+  );
+
+  const activeIndividualOffset = useMemo(() => {
+    if (!selectedHotspotId) return null;
+    return (
+      calibration.individual?.[selectedHotspotId] ?? {
+        offsetX: 0,
+        offsetY: 0,
+        scaleX: 1,
+        scaleY: 1,
+      }
+    );
+  }, [calibration, selectedHotspotId]);
+
+  const handleNudgeGlobal = (
+    field: 'offsetX' | 'offsetY' | 'scaleX' | 'scaleY' | 'hitboxPadding',
+    delta: number,
+  ) => {
+    const current = calibration[field] ?? (field.startsWith('scale') ? 1 : 0);
+    const updated = Math.round((current + delta) * 100) / 100;
+    onUpdateCalibration({
+      ...calibration,
+      [field]: updated,
+    });
+  };
+
+  const handleUpdateIndividual = (
+    hotspotId: string,
+    field: 'offsetX' | 'offsetY' | 'scaleX' | 'scaleY',
+    value: number,
+  ) => {
+    const currentIndiv = calibration.individual?.[hotspotId] ?? {
+      offsetX: 0,
+      offsetY: 0,
+      scaleX: 1,
+      scaleY: 1,
+    };
+    onUpdateCalibration({
+      ...calibration,
+      individual: {
+        ...(calibration.individual ?? {}),
+        [hotspotId]: {
+          ...currentIndiv,
+          [field]: value,
+        },
+      },
+    });
+  };
+
+  const handleNudgeIndividual = (
+    hotspotId: string,
+    field: 'offsetX' | 'offsetY' | 'scaleX' | 'scaleY',
+    delta: number,
+  ) => {
+    const currentIndiv = calibration.individual?.[hotspotId] ?? {
+      offsetX: 0,
+      offsetY: 0,
+      scaleX: 1,
+      scaleY: 1,
+    };
+    const val = currentIndiv[field];
+    const updated = Math.round((val + delta) * 100) / 100;
+    handleUpdateIndividual(hotspotId, field, updated);
+  };
+
+  const handleResetIndividual = (hotspotId: string) => {
+    if (!calibration.individual?.[hotspotId]) return;
+    const copy = {...(calibration.individual ?? {})};
+    delete copy[hotspotId];
+    onUpdateCalibration({
+      ...calibration,
+      individual: copy,
+    });
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -163,33 +243,47 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
         <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 pb-16">
           <div className="grid gap-6 lg:grid-cols-[320px_1fr] items-start">
-            {/* Preview with optional Tap Zone Guide */}
+            {/* Preview with interactive Tap Zone Guide */}
             <div className="mx-auto w-full max-w-[280px] overflow-hidden rounded-3xl bg-black shadow-lg">
-              <div className="relative aspect-[471/1024] w-full overflow-hidden">
+              <div className="relative aspect-[471/1024] w-full overflow-hidden select-none">
                 <img
                   src={screenshotUrl}
                   alt="Uploaded Home Screen preview"
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-fill"
+                  className="h-full w-full object-fill pointer-events-none"
                 />
                 {showHotspotOverlay &&
                   HOME_HOTSPOTS.map((hotspot) => {
                     const style = applyCalibration(hotspot, calibration);
+                    const isSelected = selectedHotspotId === hotspot.id;
                     const isSpecial =
                       hotspot.action.type === 'admin' ||
                       hotspot.action.type === 'user' ||
                       hotspot.action.type === 'clear';
                     return (
-                      <div
+                      <button
                         key={hotspot.id}
+                        type="button"
                         style={style}
-                        className={`pointer-events-none absolute flex items-center justify-center rounded-xl border text-[9px] font-bold leading-none text-white ${
-                          isSpecial
-                            ? 'border-amber-400 bg-amber-500/35'
-                            : 'border-sky-400 bg-sky-500/30'
+                        onClick={() =>
+                          setSelectedHotspotId(isSelected ? null : hotspot.id)
+                        }
+                        className={`absolute flex items-center justify-center rounded-xl border text-[9px] font-bold leading-none cursor-pointer transition-all duration-150 ${
+                          isSelected
+                            ? 'border-white bg-amber-500/75 ring-2 ring-amber-300 ring-offset-1 z-20 text-white shadow-lg'
+                            : isSpecial
+                              ? 'border-amber-400 bg-amber-500/35 hover:bg-amber-500/50 text-white'
+                              : 'border-sky-400 bg-sky-500/30 hover:bg-sky-500/45 text-white'
                         }`}
+                        title={`Tap to select ${hotspot.label}`}
                       >
-                        <span className="rounded bg-black/75 px-1 py-0.5 text-center">
+                        <span
+                          className={`rounded px-1 py-0.5 text-center ${
+                            isSelected
+                              ? 'bg-black text-amber-300 font-extrabold ring-1 ring-white/60'
+                              : 'bg-black/75'
+                          }`}
+                        >
                           {hotspot.action.type === 'digit'
                             ? hotspot.action.digit
                             : hotspot.action.type === 'admin'
@@ -198,10 +292,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                 ? 'NOTES'
                                 : 'AC'}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
               </div>
+              <p className="bg-neutral-900 px-3 py-2 text-center text-[11px] text-neutral-300">
+                {selectedHotspotId ? (
+                  <span>
+                    Selected: <strong className="text-amber-400">{activeHotspot?.label}</strong>
+                  </span>
+                ) : (
+                  <span>Tap any zone above to select and fine-tune</span>
+                )}
+              </p>
             </div>
 
             {/* Upload, Alignment & Key Mapping Reference */}
@@ -271,93 +374,438 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </section>
 
               <section className="rounded-2xl bg-white p-5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-neutral-900">
                     <SlidersHorizontal className="h-4 w-4 text-neutral-500" />
                     <span>Tap Zone Alignment</span>
                   </h2>
                   <button
                     type="button"
-                    onClick={() => onUpdateCalibration(DEFAULT_CALIBRATION)}
+                    onClick={() => {
+                      onUpdateCalibration(DEFAULT_CALIBRATION);
+                      setSelectedHotspotId(null);
+                    }}
                     className="min-h-[36px] px-2 text-xs font-medium text-[#D99B00] hover:underline"
                   >
-                    Reset
+                    Reset All
                   </button>
                 </div>
 
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <label className="block text-xs font-medium text-neutral-600">
-                    Horizontal Offset ({calibration.offsetX.toFixed(1)}%)
-                    <input
-                      type="range"
-                      min={-10}
-                      max={10}
-                      step={0.5}
-                      value={calibration.offsetX}
-                      onChange={(e) =>
-                        onUpdateCalibration({
-                          ...calibration,
-                          offsetX: parseFloat(e.target.value),
-                        })
-                      }
-                      className="mt-1.5 w-full accent-amber-500"
-                    />
+                {/* Zone Scope Selector: Global vs Individual Hotspot */}
+                <div className="mt-3">
+                  <label className="block text-xs font-medium text-neutral-600 mb-1.5">
+                    Target Zone to Adjust
                   </label>
-
-                  <label className="block text-xs font-medium text-neutral-600">
-                    Vertical Offset ({calibration.offsetY.toFixed(1)}%)
-                    <input
-                      type="range"
-                      min={-10}
-                      max={10}
-                      step={0.5}
-                      value={calibration.offsetY}
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedHotspotId ?? ''}
                       onChange={(e) =>
-                        onUpdateCalibration({
-                          ...calibration,
-                          offsetY: parseFloat(e.target.value),
-                        })
+                        setSelectedHotspotId(e.target.value || null)
                       }
-                      className="mt-1.5 w-full accent-amber-500"
-                    />
-                  </label>
-
-                  <label className="block text-xs font-medium text-neutral-600">
-                    Width Scale ({calibration.scaleX.toFixed(2)}x)
-                    <input
-                      type="range"
-                      min={0.85}
-                      max={1.15}
-                      step={0.01}
-                      value={calibration.scaleX}
-                      onChange={(e) =>
-                        onUpdateCalibration({
-                          ...calibration,
-                          scaleX: parseFloat(e.target.value),
-                        })
-                      }
-                      className="mt-1.5 w-full accent-amber-500"
-                    />
-                  </label>
-
-                  <label className="block text-xs font-medium text-neutral-600">
-                    Height Scale ({calibration.scaleY.toFixed(2)}x)
-                    <input
-                      type="range"
-                      min={0.85}
-                      max={1.15}
-                      step={0.01}
-                      value={calibration.scaleY}
-                      onChange={(e) =>
-                        onUpdateCalibration({
-                          ...calibration,
-                          scaleY: parseFloat(e.target.value),
-                        })
-                      }
-                      className="mt-1.5 w-full accent-amber-500"
-                    />
-                  </label>
+                      className="flex-1 min-h-[40px] rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm font-medium text-neutral-900 focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="">All Zones (Global Alignment)</option>
+                      {HOME_HOTSPOTS.map((hotspot) => {
+                        const hasCustom = Boolean(
+                          calibration.individual?.[hotspot.id],
+                        );
+                        return (
+                          <option key={hotspot.id} value={hotspot.id}>
+                            {hotspot.label}
+                            {hasCustom ? ' (Adjusted)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {selectedHotspotId && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHotspotId(null)}
+                        className="min-h-[40px] rounded-xl border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 hover:bg-neutral-50 shrink-0"
+                      >
+                        Back to All
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {selectedHotspotId && activeHotspot && activeIndividualOffset ? (
+                  <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <span className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+                          Fine-Tuning Zone
+                        </span>
+                        <h3 className="text-sm font-bold text-neutral-900">
+                          {activeHotspot.label}
+                        </h3>
+                      </div>
+                      {calibration.individual?.[selectedHotspotId] && (
+                        <button
+                          type="button"
+                          onClick={() => handleResetIndividual(selectedHotspotId)}
+                          className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 border border-neutral-200 hover:bg-neutral-50"
+                        >
+                          Reset Zone
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-medium text-neutral-700">
+                          <span>Horizontal Shift ({activeIndividualOffset.offsetX.toFixed(1)}%)</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'offsetX', -0.2)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Nudge left"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'offsetX', 0.2)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Nudge right"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={-30}
+                          max={30}
+                          step={0.2}
+                          value={activeIndividualOffset.offsetX}
+                          onChange={(e) =>
+                            handleUpdateIndividual(
+                              selectedHotspotId,
+                              'offsetX',
+                              parseFloat(e.target.value),
+                            )
+                          }
+                          className="mt-1.5 w-full accent-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-medium text-neutral-700">
+                          <span>Vertical Shift ({activeIndividualOffset.offsetY.toFixed(1)}%)</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'offsetY', -0.2)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Nudge up"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'offsetY', 0.2)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Nudge down"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={-30}
+                          max={30}
+                          step={0.2}
+                          value={activeIndividualOffset.offsetY}
+                          onChange={(e) =>
+                            handleUpdateIndividual(
+                              selectedHotspotId,
+                              'offsetY',
+                              parseFloat(e.target.value),
+                            )
+                          }
+                          className="mt-1.5 w-full accent-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-medium text-neutral-700">
+                          <span>Zone Width ({activeIndividualOffset.scaleX.toFixed(2)}x)</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'scaleX', -0.05)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Decrease width"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'scaleX', 0.05)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Increase width"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.4}
+                          max={2.2}
+                          step={0.02}
+                          value={activeIndividualOffset.scaleX}
+                          onChange={(e) =>
+                            handleUpdateIndividual(
+                              selectedHotspotId,
+                              'scaleX',
+                              parseFloat(e.target.value),
+                            )
+                          }
+                          className="mt-1.5 w-full accent-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-medium text-neutral-700">
+                          <span>Zone Height ({activeIndividualOffset.scaleY.toFixed(2)}x)</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'scaleY', -0.05)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Decrease height"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleNudgeIndividual(selectedHotspotId, 'scaleY', 0.05)}
+                              className="h-6 w-6 rounded bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                              aria-label="Increase height"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.4}
+                          max={2.2}
+                          step={0.02}
+                          value={activeIndividualOffset.scaleY}
+                          onChange={(e) =>
+                            handleUpdateIndividual(
+                              selectedHotspotId,
+                              'scaleY',
+                              parseFloat(e.target.value),
+                            )
+                          }
+                          className="mt-1.5 w-full accent-amber-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-medium text-neutral-600">
+                        <span>Horizontal Offset ({calibration.offsetX.toFixed(1)}%)</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('offsetX', -0.2)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Nudge left"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('offsetX', 0.2)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Nudge right"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={-40}
+                        max={40}
+                        step={0.2}
+                        value={calibration.offsetX}
+                        onChange={(e) =>
+                          onUpdateCalibration({
+                            ...calibration,
+                            offsetX: parseFloat(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-medium text-neutral-600">
+                        <span>Vertical Offset ({calibration.offsetY.toFixed(1)}%)</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('offsetY', -0.2)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Nudge up"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('offsetY', 0.2)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Nudge down"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={-40}
+                        max={40}
+                        step={0.2}
+                        value={calibration.offsetY}
+                        onChange={(e) =>
+                          onUpdateCalibration({
+                            ...calibration,
+                            offsetY: parseFloat(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-medium text-neutral-600">
+                        <span>Width Scale ({calibration.scaleX.toFixed(2)}x)</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('scaleX', -0.01)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Decrease width scale"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('scaleX', 0.01)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Increase width scale"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.01}
+                        value={calibration.scaleX}
+                        onChange={(e) =>
+                          onUpdateCalibration({
+                            ...calibration,
+                            scaleX: parseFloat(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-medium text-neutral-600">
+                        <span>Height Scale ({calibration.scaleY.toFixed(2)}x)</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('scaleY', -0.01)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Decrease height scale"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('scaleY', 0.01)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Increase height scale"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.01}
+                        value={calibration.scaleY}
+                        onChange={(e) =>
+                          onUpdateCalibration({
+                            ...calibration,
+                            scaleY: parseFloat(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between text-xs font-medium text-neutral-600">
+                        <span>
+                          Tap Zone Size / Padding (
+                          {(calibration.hitboxPadding ?? 0) >= 0 ? '+' : ''}
+                          {(calibration.hitboxPadding ?? 0).toFixed(1)}%)
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('hitboxPadding', -0.5)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Shrink tap zones"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleNudgeGlobal('hitboxPadding', 0.5)}
+                            className="h-6 w-6 rounded bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                            aria-label="Expand tap zones"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={-10}
+                        max={25}
+                        step={0.5}
+                        value={calibration.hitboxPadding ?? 0}
+                        onChange={(e) =>
+                          onUpdateCalibration({
+                            ...calibration,
+                            hitboxPadding: parseFloat(e.target.value),
+                          })
+                        }
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+                  </div>
+                )}
               </section>
 
               <section className="rounded-2xl bg-white p-5">
@@ -484,7 +932,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-12 pt-4">
+        <main
+          className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-12"
+          style={{paddingTop: 'calc(16px + 3mm)'}}
+        >
           <input
             type="text"
             value={activeNote.title}
@@ -626,7 +1077,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24">
+      <main
+        className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24"
+        style={{paddingTop: '3mm'}}
+      >
         <div className="flex items-baseline justify-between px-1 pt-1">
           <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
             {folderTitle}

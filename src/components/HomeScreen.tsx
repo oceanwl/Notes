@@ -14,12 +14,24 @@ export function applyCalibration(
   hotspot: HomeHotspot,
   calibration: HotspotCalibration,
 ) {
-  const cx = hotspot.leftPct + hotspot.widthPct / 2;
-  const cy = hotspot.topPct + hotspot.heightPct / 2;
+  const indiv = calibration.individual?.[hotspot.id];
+  const indOffsetX = indiv?.offsetX ?? 0;
+  const indOffsetY = indiv?.offsetY ?? 0;
+  const indScaleX = indiv?.scaleX ?? 1;
+  const indScaleY = indiv?.scaleY ?? 1;
+  const padding = calibration.hitboxPadding ?? 0;
+
+  // Base center with individual offset applied first
+  const cx = hotspot.leftPct + hotspot.widthPct / 2 + indOffsetX;
+  const cy = hotspot.topPct + hotspot.heightPct / 2 + indOffsetY;
+
+  // Global scale and global offset relative to screen center (50%, 50%)
   const scaledCx = 50 + (cx - 50) * calibration.scaleX + calibration.offsetX;
   const scaledCy = 50 + (cy - 50) * calibration.scaleY + calibration.offsetY;
-  const w = hotspot.widthPct * calibration.scaleX;
-  const h = hotspot.heightPct * calibration.scaleY;
+
+  // Dimensions taking into account individual scaling, hitbox padding, and global scale
+  const w = Math.max((hotspot.widthPct * indScaleX + padding) * calibration.scaleX, 4);
+  const h = Math.max((hotspot.heightPct * indScaleY + padding) * calibration.scaleY, 4);
 
   return {
     left: `${scaledCx - w / 2}%`,

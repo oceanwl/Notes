@@ -25,9 +25,18 @@ export interface ResolvedNoteView {
   entries: NumberedListEntry[];
 }
 
+export interface IndividualHotspotOffset {
+  offsetX: number; // percentage shift
+  offsetY: number; // percentage shift
+  scaleX: number;  // scale factor (relative to 1.0)
+  scaleY: number;  // scale factor (relative to 1.0)
+}
+
 export interface HotspotCalibration {
-  offsetX: number; // percentage shift -10 to +10
-  offsetY: number; // percentage shift -10 to +10
-  scaleX: number;  // 0.85 to 1.15
-  scaleY: number;  // 0.85 to 1.15
+  offsetX: number; // global percentage shift (-40 to +40)
+  offsetY: number; // global percentage shift (-40 to +40)
+  scaleX: number;  // global scale (0.50 to 2.00)
+  scaleY: number;  // global scale (0.50 to 2.00)
+  hitboxPadding?: number; // global expansion/contraction (-10 to +25)
+  individual?: Record<string, IndividualHotspotOffset>; // per-hotspot fine-tuning
 }

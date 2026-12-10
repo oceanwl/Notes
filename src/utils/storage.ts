@@ -14,6 +14,8 @@ export const DEFAULT_CALIBRATION: HotspotCalibration = {
   offsetY: 0,
   scaleX: 1,
   scaleY: 1,
+  hitboxPadding: 0,
+  individual: {},
 };
 
 export function loadNotes(): NoteItem[] {
@@ -51,6 +53,11 @@ export function loadCalibration(): HotspotCalibration {
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
       scaleX: typeof parsed.scaleX === 'number' ? parsed.scaleX : 1,
       scaleY: typeof parsed.scaleY === 'number' ? parsed.scaleY : 1,
+      hitboxPadding: typeof parsed.hitboxPadding === 'number' ? parsed.hitboxPadding : 0,
+      individual:
+        typeof parsed.individual === 'object' && parsed.individual !== null
+          ? parsed.individual
+          : {},
     };
   } catch {
     return DEFAULT_CALIBRATION;
