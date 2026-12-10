@@ -41,7 +41,7 @@ export default function App() {
   // Update status bar styling: transparent across all pages (home, user mode list, and note pages)
   useEffect(() => {
     const isHome = mode === 'home';
-    const bg = isHome ? '#000000' : '#FFFFFF';
+    const bg = isHome ? '#072462' : '#F2F2F7';
     document.body.style.backgroundColor = bg;
     document.documentElement.style.backgroundColor = bg;
 

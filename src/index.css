@@ -14,6 +14,16 @@
     overscroll-behavior-y: none;
     overscroll-behavior: none;
   }
+
+  /* Prevent bottom chin gap on iOS standalone PWAs and full-screen web apps */
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html,
+    body,
+    #root {
+      height: 100vh;
+      min-height: 100vh;
+    }
+  }
 }
 
 .font-display {

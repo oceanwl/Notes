@@ -38,7 +38,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [digitBuffer, setDigitBuffer] = useState<string>('');
   const [imgSrc, setImgSrc] = useState<string>(screenshotUrl);
   const [imgFailed, setImgFailed] = useState<boolean>(false);
-
   useEffect(() => {
     setImgSrc(screenshotUrl);
     setImgFailed(false);
@@ -72,16 +71,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden bg-black select-none"
+      className="fixed inset-0 overflow-hidden select-none"
       style={{
         position: 'fixed',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        width: '100vw',
+        width: '100%',
         height: '100%',
-        minHeight: '-webkit-fill-available',
+        backgroundColor: '#072462',
+        zIndex: 10,
       }}
     >
       {/* Full screen wallpaper stretching edge-to-edge from top of status bar to bottom of phone */}
@@ -98,7 +98,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               setImgFailed(true);
             }
           }}
-          className="absolute inset-0 block h-full w-full object-fill select-none"
+          className="absolute inset-0 block select-none"
           style={{
             position: 'absolute',
             top: 0,
@@ -107,6 +107,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             bottom: 0,
             width: '100%',
             height: '100%',
+            objectFit: 'fill',
           }}
         />
       ) : (

@@ -98,6 +98,17 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     [resolvedNotes, selectedNoteId],
   );
 
+  // Sync background colors seamlessly across status bar, document, and view containers
+  useEffect(() => {
+    const bg = selectedNoteId ? '#FFFFFF' : '#F2F2F7';
+    document.body.style.backgroundColor = bg;
+    document.documentElement.style.backgroundColor = bg;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', bg);
+    }
+  }, [selectedNoteId]);
+
   // PREVENT SCROLLING BEYOND TOP ON USER MODE NOTE PAGE
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -202,9 +213,8 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           left: 0,
           right: 0,
           bottom: 0,
-          width: '100vw',
+          width: '100%',
           height: '100%',
-          minHeight: '-webkit-fill-available',
           backgroundColor: '#ffffff',
         }}
       >
@@ -261,7 +271,10 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
             backgroundColor: '#ffffff',
           }}
         >
-          <main className="mx-auto w-full max-w-3xl px-5 pb-36 pt-3 bg-white">
+          <main
+            className="mx-auto w-full max-w-3xl px-5 pt-3 bg-white"
+            style={{paddingBottom: 'max(env(safe-area-inset-bottom), 28px)'}}
+          >
             {/* Editable Timestamp Sub-header */}
             <div className="text-center pb-2">
               {editingCustomDate ? (
@@ -458,22 +471,21 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   // PAGE 2: "List" Folder Page
   return (
     <div
-      className="fixed inset-0 flex flex-col bg-white text-neutral-900 overflow-hidden"
+      className="fixed inset-0 flex flex-col bg-[#F2F2F7] text-neutral-900 overflow-hidden"
       style={{
         position: 'fixed',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        width: '100vw',
+        width: '100%',
         height: '100%',
-        minHeight: '-webkit-fill-available',
-        backgroundColor: '#ffffff',
+        backgroundColor: '#F2F2F7',
       }}
     >
       {/* Top Navigation Bar with Transparent Status Bar Padding */}
       <header
-        className="sticky top-0 z-30 flex items-center justify-between bg-white/95 px-3 pb-2 border-b border-neutral-200/80 shadow-xs backdrop-blur-md shrink-0"
+        className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/85 px-3 pb-2 border-b border-neutral-300/60 backdrop-blur-md shrink-0"
         style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
       >
         <button
@@ -573,7 +585,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
       {/* Bottom iOS Notes Toolbar */}
       <footer
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-white/95 backdrop-blur-md"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-300/60 bg-[#F2F2F7]/90 backdrop-blur-md"
         style={{paddingBottom: 'max(env(safe-area-inset-bottom), 10px)'}}
       >
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
