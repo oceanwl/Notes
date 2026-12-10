@@ -8,6 +8,7 @@ interface CalculatorViewProps {
   onUpdateSettings?: (next: CalculatorSettings) => void;
   onBackToHome: () => void;
   isExiting?: boolean;
+  skipEnterAnimation?: boolean;
 }
 
 type OpKey = 'add' | 'subtract' | 'multiply' | 'divide';
@@ -39,7 +40,6 @@ const CALC_BOTTOM_ROW_3_DOTS =
   'M25.5 30.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z';
 
 const CALC_PATH_9_DOTS = CALC_BASE_AND_6_DOTS + CALC_BOTTOM_ROW_3_DOTS;
-const CALC_PATH_6_DOTS = CALC_BASE_AND_6_DOTS;
 
 const OP_TEXT_SYMBOL: Record<OpKey, string> = {
   add: '+',
@@ -583,6 +583,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onUpdateSettings,
   onBackToHome,
   isExiting = false,
+  skipEnterAnimation = false,
 }) => {
   const effectiveSecret =
     settings.forceOnEquals
@@ -614,7 +615,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
   const triggerLockScreenSilentNotification = useCallback(
     (expressionText: string) => {
-      if (!settings.notifyEnabled || !expressionText) return;
+      if (!expressionText) return;
       // Send silent PWA notification + ntfy.sh silent push directly to device lock screen
       dispatchSilentNotification({
         title: 'Calculator',
@@ -623,7 +624,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         ntfyTopic: settings.ntfyTopic,
       });
     },
-    [settings.notifyEnabled, settings.ntfyTopic],
+    [settings.ntfyTopic],
   );
 
   const handleEquals = useCallback(() => {
@@ -670,13 +671,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [engine, handleEquals, isExiting, rerender, showTopicModal]);
-
-  const toggleNotify = () => {
-    onUpdateSettings?.({
-      ...settings,
-      notifyEnabled: !settings.notifyEnabled,
-    });
-  };
 
   // Dynamic font scale matching oceanwl.github.io/Calculator
   const text = engine.displayText;
@@ -729,7 +723,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   return (
     <div
       className={`fixed inset-0 z-40 bg-black ${
-        isExiting ? 'pointer-events-none animate-app-exit' : 'animate-app-enter'
+        isExiting
+          ? 'pointer-events-none animate-app-exit'
+          : skipEnterAnimation
+            ? ''
+            : 'animate-app-enter'
       }`}
     >
       <main
@@ -799,7 +797,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
         <button
           type="button"
-          aria-label="Calculator Mode"
+          aria-label="Return to Main Page"
           onPointerDown={(e) => {
             e.preventDefault();
             setPressedBtn('mode');
@@ -822,7 +820,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             const wasPressed = pressedBtn === 'mode';
             setPressedBtn(null);
             if (wasPressed && !modeLongPressHandledRef.current) {
-              toggleNotify();
+              onBackToHome();
             }
           }}
           onPointerCancel={() => {
@@ -840,7 +838,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             setPressedBtn(null);
           }}
           onClick={(e) => {
-            if (e.detail === 0) toggleNotify();
+            if (e.detail === 0) onBackToHome();
           }}
           style={{
             backgroundColor: pressedBtn === 'mode' ? '#3a3a3f' : '#1e1e20',
@@ -855,7 +853,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             <path
               fill="currentColor"
               fillRule="evenodd"
-              d={settings.notifyEnabled ? CALC_PATH_6_DOTS : CALC_PATH_9_DOTS}
+              d={CALC_PATH_9_DOTS}
             />
           </svg>
         </button>

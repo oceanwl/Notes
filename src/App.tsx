@@ -41,8 +41,11 @@ export default function App() {
   const [exitingMode, setExitingMode] = useState<
     'lock-screen' | 'user' | 'calculator' | null
   >(null);
+  const [homeFadingOut, setHomeFadingOut] = useState(false);
+  const [skipEnterForApp, setSkipEnterForApp] = useState(false);
   const [viewKey, setViewKey] = useState(0);
   const exitTimerRef = useRef<number | null>(null);
+  const homeFadeTimerRef = useRef<number | null>(null);
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
   const [folderTitle, setFolderTitle] = useState<string>(() => loadFolderTitle());
   const [timestampHeaderText, setTimestampHeaderText] = useState<string>(() =>
@@ -108,6 +111,9 @@ export default function App() {
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current);
       }
+      if (homeFadeTimerRef.current !== null) {
+        window.clearTimeout(homeFadeTimerRef.current);
+      }
     };
   }, []);
 
@@ -116,8 +122,13 @@ export default function App() {
       window.clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
     }
+    if (homeFadeTimerRef.current !== null) {
+      window.clearTimeout(homeFadeTimerRef.current);
+      homeFadeTimerRef.current = null;
+    }
 
     if (mode === 'lock-screen' && nextMode === 'home') {
+      setHomeFadingOut(false);
       setExitingMode('lock-screen');
       setMode('home');
       exitTimerRef.current = window.setTimeout(() => {
@@ -129,16 +140,32 @@ export default function App() {
 
     if ((mode === 'user' || mode === 'calculator') && nextMode === 'home') {
       const prevMode = mode;
+      setHomeFadingOut(false);
       setExitingMode(prevMode);
       setMode('home');
       exitTimerRef.current = window.setTimeout(() => {
         setExitingMode(null);
         exitTimerRef.current = null;
-      }, 180);
+      }, 260);
       return;
     }
 
     setExitingMode(null);
+    const fromHomeToCalcOrNote =
+      mode === 'home' && (nextMode === 'calculator' || nextMode === 'user');
+
+    if (fromHomeToCalcOrNote) {
+      setSkipEnterForApp(true);
+      setHomeFadingOut(true);
+      homeFadeTimerRef.current = window.setTimeout(() => {
+        setHomeFadingOut(false);
+        homeFadeTimerRef.current = null;
+      }, 280);
+    } else {
+      setSkipEnterForApp(false);
+      setHomeFadingOut(false);
+    }
+
     if (
       nextMode === 'user' ||
       nextMode === 'calculator' ||
@@ -268,6 +295,7 @@ export default function App() {
           calibration={calibration}
           hotspots={hotspots}
           isBackground={mode !== 'home'}
+          isFadingOut={homeFadingOut}
           onEnterAdmin={() => transitionToMode('admin')}
           onEnterUser={handleEnterUser}
           onEnterCalculator={handleEnterCalculator}
@@ -284,6 +312,7 @@ export default function App() {
           onUpdateTimestampHeaderText={handleUpdateTimestampHeaderText}
           resolvedNotes={userResolvedNotes}
           isExiting={exitingMode === 'user'}
+          skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}
           onUpdateNote={handleUpdateNote}
           onCreateNormalNote={handleCreateNote}
@@ -297,6 +326,7 @@ export default function App() {
           settings={calculatorSettings}
           onUpdateSettings={handleUpdateCalculatorSettings}
           isExiting={exitingMode === 'calculator'}
+          skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}
         />
       )}

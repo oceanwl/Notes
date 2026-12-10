@@ -29,10 +29,14 @@ export function getNonEmptyLines(content: string): string[] {
 export function analyzeNoteLines(content: string): NoteLineAnalysis {
   const lines = getNonEmptyLines(content);
   const parsed = lines.map(parseLine);
+  const targetNames = parsed
+    .filter((item) => item.isTarget)
+    .map((item) => item.name);
   return {
     totalNonEmptyLines: lines.length,
-    isSpecial99List: lines.length === 99,
-    targetNames: parsed.filter((item) => item.isTarget).map((item) => item.name),
+    isSpecial99List:
+      lines.length > 0 && (targetNames.length > 0 || lines.length === 99),
+    targetNames,
   };
 }
 
@@ -50,7 +54,12 @@ export function resolveNoteForUserMode(
   secretNumber: number | null,
 ): ResolvedNoteView {
   const lines = getNonEmptyLines(note.content);
-  if (lines.length !== 99) {
+  const parsedItems = lines.map(parseLine);
+  const firstTargetIdx = parsedItems.findIndex((item) => item.isTarget);
+  const isSecretList =
+    lines.length > 0 && (firstTargetIdx !== -1 || lines.length === 99);
+
+  if (!isSecretList) {
     return {
       note,
       isSpecial99List: false,
@@ -58,22 +67,22 @@ export function resolveNoteForUserMode(
     };
   }
 
-  const parsedItems = lines.map(parseLine);
+  const count = lines.length;
   const validSecret =
     secretNumber !== null &&
     Number.isInteger(secretNumber) &&
     secretNumber >= 1 &&
     secretNumber <= 99;
 
-  const firstTargetIdx = parsedItems.findIndex((item) => item.isTarget);
-
-  const allNumbers = Array.from({length: 99}, (_, idx) => idx + 1);
+  const allNumbers = Array.from({length: count}, (_, idx) => idx + 1);
   let assignedEntries: NumberedListEntry[];
 
   if (validSecret && firstTargetIdx !== -1 && secretNumber !== null) {
-    const remainingNumbers = fisherYatesShuffle(
-      allNumbers.filter((num) => num !== secretNumber),
-    );
+    const pool =
+      secretNumber <= count
+        ? allNumbers.filter((num) => num !== secretNumber)
+        : Array.from({length: Math.max(0, count - 1)}, (_, idx) => idx + 1);
+    const remainingNumbers = fisherYatesShuffle(pool);
 
     let poolIdx = 0;
     assignedEntries = parsedItems.map((item, idx) => {

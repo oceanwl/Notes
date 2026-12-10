@@ -53,15 +53,45 @@ export function loadHotspots(): HomeHotspot[] {
     if (!raw) return HOME_HOTSPOTS;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
+      let changed = false;
       // Ensure core newly added hotspots (calculator, dock-lock) are seamlessly merged
       const existingIds = new Set(parsed.map((h: HomeHotspot) => h.id));
       const missing = HOME_HOTSPOTS.filter((h) => !existingIds.has(h.id));
-      if (missing.length > 0) {
-        const merged = [...parsed, ...missing];
-        saveHotspots(merged);
-        return merged;
+      let result: HomeHotspot[] =
+        missing.length > 0 ? [...parsed, ...missing] : parsed;
+      if (missing.length > 0) changed = true;
+
+      // Migrate legacy untouched row-3 digits (google=1, camera=2, music=3 -> 7, 8, 9)
+      const g = result.find((h) => h.id === 'google');
+      const c = result.find((h) => h.id === 'camera');
+      const m = result.find((h) => h.id === 'music');
+      if (
+        g?.action.type === 'digit' &&
+        g.action.digit === '1' &&
+        c?.action.type === 'digit' &&
+        c.action.digit === '2' &&
+        m?.action.type === 'digit' &&
+        m.action.digit === '3'
+      ) {
+        result = result.map((h) => {
+          if (h.id === 'google') {
+            return {...h, label: 'Google (7)', action: {type: 'digit', digit: '7'}};
+          }
+          if (h.id === 'camera') {
+            return {...h, label: 'Camera (8)', action: {type: 'digit', digit: '8'}};
+          }
+          if (h.id === 'music') {
+            return {...h, label: 'Music (9)', action: {type: 'digit', digit: '9'}};
+          }
+          return h;
+        });
+        changed = true;
       }
-      return parsed;
+
+      if (changed) {
+        saveHotspots(result);
+      }
+      return result;
     }
   } catch {
     // Fallback to defaults if storage is corrupt or blocked

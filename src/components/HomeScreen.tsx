@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import type {HotspotCalibration} from '../types';
@@ -12,6 +12,7 @@ interface HomeScreenProps {
   onEnterCalculator: (secretNumber: number | null) => void;
   onEnterLockScreen: (secretNumber: number | null) => void;
   isBackground?: boolean;
+  isFadingOut?: boolean;
 }
 
 export function applyCalibration(
@@ -54,16 +55,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onEnterCalculator,
   onEnterLockScreen,
   isBackground = false,
+  isFadingOut = false,
 }) => {
   const [digitBuffer, setDigitBuffer] = useState<string>('');
   const [imgSrc, setImgSrc] = useState<string>(screenshotUrl);
   const [imgFailed, setImgFailed] = useState<boolean>(false);
+  const qrTapRef = useRef<{count: number; lastTime: number}>({
+    count: 0,
+    lastTime: 0,
+  });
+
   useEffect(() => {
     setImgSrc(screenshotUrl);
     setImgFailed(false);
   }, [screenshotUrl]);
 
   const handleHotspotPress = (hotspot: HomeHotspot) => {
+    if (hotspot.action.type !== 'admin') {
+      qrTapRef.current = {count: 0, lastTime: 0};
+    }
+
     switch (hotspot.action.type) {
       case 'digit': {
         const digit = hotspot.action.digit;
@@ -75,8 +86,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         break;
       }
       case 'admin': {
-        setDigitBuffer('');
-        onEnterAdmin();
+        const now = performance.now();
+        const state = qrTapRef.current;
+        if (now - state.lastTime <= 380) {
+          qrTapRef.current = {count: 0, lastTime: 0};
+          setDigitBuffer('');
+          onEnterAdmin();
+        } else {
+          qrTapRef.current = {count: 1, lastTime: now};
+        }
         break;
       }
       case 'user': {
@@ -106,8 +124,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div
-      aria-hidden={isBackground || undefined}
-      className={`fixed inset-0 overflow-hidden select-none ${isBackground ? 'pointer-events-none' : ''}`}
+      aria-hidden={isBackground || isFadingOut || undefined}
+      className={`fixed inset-0 overflow-hidden select-none ${
+        isBackground || isFadingOut ? 'pointer-events-none' : ''
+      } ${isFadingOut ? 'animate-home-fade-out' : ''}`}
       style={{
         position: 'fixed',
         top: 0,
@@ -117,7 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         width: '100%',
         height: '100%',
         backgroundColor: '#072462',
-        zIndex: 10,
+        zIndex: isFadingOut ? 45 : 10,
       }}
     >
       {/* Full screen wallpaper stretching edge-to-edge from top of status bar to bottom of phone */}

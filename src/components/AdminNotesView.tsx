@@ -527,26 +527,25 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             className="w-full bg-transparent font-display text-[26px] font-bold tracking-tight text-neutral-900 placeholder:text-neutral-300 focus:outline-none"
           />
 
-          {/* Unboxed status line for 99-item rule */}
+          {/* Unboxed status line for secret # rule */}
           <div className="mt-2 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 text-xs text-neutral-500">
             <span className="tabular-nums font-medium text-neutral-700">
-              {activeAnalysis.totalNonEmptyLines} / 99 items
+              {activeAnalysis.totalNonEmptyLines}{' '}
+              {activeAnalysis.totalNonEmptyLines === 1 ? 'item' : 'items'}
             </span>
             <span aria-hidden="true">·</span>
-            {activeAnalysis.isSpecial99List ? (
-              activeAnalysis.targetNames.length > 0 ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Secret # target: {activeAnalysis.targetNames[0]}
-                </span>
-              ) : (
-                <span className="font-medium text-amber-700">
-                  Add # beside one name to assign the secret number
-                </span>
-              )
+            {activeAnalysis.targetNames.length > 0 ? (
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Secret # active: {activeAnalysis.targetNames[0]}
+              </span>
+            ) : activeAnalysis.isSpecial99List ? (
+              <span className="font-medium text-amber-700">
+                Add # beside one name to assign the secret number
+              </span>
             ) : (
               <span>
-                Standard note (enter 99 lines with # on target for secret numbering)
+                Standard note (add # at the end of a line to activate secret numbering)
               </span>
             )}
           </div>
@@ -561,7 +560,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               })
             }
             placeholder={
-              'Enter one item per line...\nFor a 99-item list, enter 99 lines and add # beside the target name.'
+              'Enter one item per line...\nAdd # at the end of any line to activate secret numbering.'
             }
             className="mt-4 w-full flex-1 resize-none bg-transparent text-[16px] leading-[1.6] text-neutral-800 placeholder:text-neutral-300 focus:outline-none"
           />
@@ -1240,7 +1239,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                               <span aria-hidden="true">·</span>
                               {analysis.isSpecial99List ? (
                                 <span className="truncate text-amber-700 font-medium">
-                                  99 items
+                                  {analysis.totalNonEmptyLines} items
                                   {analysis.targetNames[0]
                                     ? ` · # ${analysis.targetNames[0]}`
                                     : ''}
@@ -1303,35 +1302,14 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </div>
 
               <div className="divide-y divide-neutral-100">
-                {/* Silent Notification on Equals */}
-                <div className="flex items-center justify-between py-3">
-                  <div className="pr-4">
-                    <p className="text-sm font-medium text-neutral-900">
-                      Send Silent Notification on &ldquo;=&rdquo;
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      Sends keyed numbers &amp; operations to Lock Screen when &ldquo;=&rdquo; is pressed (top-right icon: 6 dots ON, 9 dots OFF).
-                    </p>
-                  </div>
-                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={calculatorSettings.notifyEnabled}
-                      onChange={async (e) => {
-                        const checked = e.target.checked;
-                        onUpdateCalculatorSettings?.({
-                          ...calculatorSettings,
-                          notifyEnabled: checked,
-                        });
-                        if (checked) {
-                          await requestNotificationPermission();
-                          setNotifPerm(getNotificationPermissionState());
-                        }
-                      }}
-                      className="peer sr-only"
-                    />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
-                  </label>
+                {/* Always-On Silent Notification & 9-Dot Return Icon */}
+                <div className="py-3">
+                  <p className="text-sm font-medium text-neutral-900">
+                    Silent Notification &amp; 9-Dot Return Icon
+                  </p>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Silent notifications are always sent to Lock Screen when &ldquo;=&rdquo; is pressed. Pressing the 9-dot icon on the top right returns to the Main Page.
+                  </p>
                 </div>
 
                 {/* Permission Status & Test */}

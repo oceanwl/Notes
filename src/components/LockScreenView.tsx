@@ -182,7 +182,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     const delay = Number(settings.notifDelayMs) || 0;
     const fire = () => {
       dispatchSilentNotification({
-        title: 'App Store',
+        title: 'Lock Screen',
         body: code,
         tag: 'passcode-peek',
         webhookUrl: settings.webhookUrl,
