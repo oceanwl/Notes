@@ -53,7 +53,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({variant = 'de
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-semibold text-neutral-900">
-                Install Notes on iOS
+                Install Google on iOS
               </h3>
               <button
                 type="button"

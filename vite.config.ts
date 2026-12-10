@@ -23,10 +23,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'Notes',
-          short_name: 'Notes',
-          description:
-            'An iOS-style Notes PWA with an interactive Home Screen launcher, List folder, and dynamic 99-item numbered lists.',
+          name: 'Google',
+          short_name: 'Google',
+          description: 'Google',
           theme_color: '#020817',
           background_color: '#000000',
           display: 'standalone',

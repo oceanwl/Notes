@@ -25,7 +25,7 @@ export class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] px-6 text-center text-neutral-900">
-          <h1 className="font-display text-xl font-bold">Unable to load Notes</h1>
+          <h1 className="font-display text-xl font-bold">Unable to load Google</h1>
           <p className="mt-2 max-w-sm text-sm text-neutral-600">
             {this.state.message}
           </p>
