@@ -117,7 +117,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     const {note, isSpecial99List, entries} = activeResolved;
 
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
+      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
         {/* iOS Notes Sticky Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between bg-white/90 px-2 py-2 backdrop-blur-md safe-pt">
           <button
@@ -208,7 +208,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
 
   // PAGE 2: "List" Folder Page
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+    <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
         <button

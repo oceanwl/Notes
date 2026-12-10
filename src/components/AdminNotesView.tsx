@@ -144,7 +144,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   // SCREENSHOT & CALIBRATION SETTINGS PANEL
   if (showScreenshotPanel) {
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-200/80 bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
           <button
             type="button"
@@ -422,7 +422,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     const lines = getNonEmptyLines(activeNote.content);
 
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
+      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-100 bg-white/95 px-2 py-2 backdrop-blur-md safe-pt">
           <button
             type="button"
@@ -594,7 +594,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
   // ADMIN MODE: "List" FOLDER VIEW (ONLY 1 FOLDER NAMED "List")
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+    <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
       <header className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/90 px-2 py-2 backdrop-blur-md safe-pt">
         <button
           type="button"
