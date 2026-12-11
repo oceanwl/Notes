@@ -164,7 +164,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     getNotificationPermissionState(),
   );
 
-  const [padMode, setPadMode] = useState<'move' | 'size'>('move');
   const [selectedZoneId, setSelectedZoneId] = useState<string>('all');
   const [showTargetPicker, setShowTargetPicker] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -175,25 +174,27 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationRef = useRef(calibration);
-  const padModeRef = useRef(padMode);
   const selectedZoneIdRef = useRef(selectedZoneId);
   const holdTimeoutRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
   const didRepeatRef = useRef(false);
+
+  // Virtual Joystick & Slide Bar State
+  const [knobOffset, setKnobOffset] = useState<{x: number; y: number}>({x: 0, y: 0});
+  const joystickBaseRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingJoystickRef = useRef(false);
+  const vectorRef = useRef<{x: number; y: number}>({x: 0, y: 0});
+  const joystickLoopRef = useRef<number | null>(null);
 
   useEffect(() => {
     calibrationRef.current = calibration;
   }, [calibration]);
 
   useEffect(() => {
-    padModeRef.current = padMode;
-  }, [padMode]);
-
-  useEffect(() => {
     selectedZoneIdRef.current = selectedZoneId;
   }, [selectedZoneId]);
 
-  const stopPadHold = () => {
+  const stopDirectionHold = () => {
     if (holdTimeoutRef.current !== null) {
       window.clearTimeout(holdTimeoutRef.current);
       holdTimeoutRef.current = null;
@@ -204,52 +205,33 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     }
   };
 
-  useEffect(() => stopPadHold, []);
+  const stopJoystickLoop = () => {
+    if (joystickLoopRef.current !== null) {
+      window.clearInterval(joystickLoopRef.current);
+      joystickLoopRef.current = null;
+    }
+  };
 
-  const stepCalibration = (dir: 'up' | 'down' | 'left' | 'right') => {
+  useEffect(() => {
+    return () => {
+      stopDirectionHold();
+      stopJoystickLoop();
+    };
+  }, []);
+
+  const nudgeCalibration = (deltaX: number, deltaY: number) => {
     const cur = calibrationRef.current;
-    const mode = padModeRef.current;
     const targetId = selectedZoneIdRef.current;
     const clamp = (val: number, min: number, max: number) =>
       Math.round(Math.min(max, Math.max(min, val)) * 100) / 100;
 
     let next: HotspotCalibration;
     if (targetId === 'all') {
-      if (mode === 'move') {
-        const step = 0.5;
-        next = {
-          ...cur,
-          offsetX:
-            dir === 'left'
-              ? clamp(cur.offsetX - step, -40, 40)
-              : dir === 'right'
-                ? clamp(cur.offsetX + step, -40, 40)
-                : cur.offsetX,
-          offsetY:
-            dir === 'up'
-              ? clamp(cur.offsetY - step, -40, 40)
-              : dir === 'down'
-                ? clamp(cur.offsetY + step, -40, 40)
-                : cur.offsetY,
-        };
-      } else {
-        const scaleStep = 0.02;
-        next = {
-          ...cur,
-          scaleX:
-            dir === 'right'
-              ? clamp(cur.scaleX + scaleStep, 0.5, 2.0)
-              : dir === 'left'
-                ? clamp(cur.scaleX - scaleStep, 0.5, 2.0)
-                : cur.scaleX,
-          scaleY:
-            dir === 'up'
-              ? clamp(cur.scaleY + scaleStep, 0.5, 2.0)
-              : dir === 'down'
-                ? clamp(cur.scaleY - scaleStep, 0.5, 2.0)
-                : cur.scaleY,
-        };
-      }
+      next = {
+        ...cur,
+        offsetX: clamp(cur.offsetX + deltaX, -40, 40),
+        offsetY: clamp(cur.offsetY + deltaY, -40, 40),
+      };
     } else {
       const existingIndiv = cur.individual?.[targetId] ?? {
         offsetX: 0,
@@ -257,47 +239,15 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         scaleX: 1,
         scaleY: 1,
       };
-      let updatedIndiv = existingIndiv;
-      if (mode === 'move') {
-        const step = 0.5;
-        updatedIndiv = {
-          ...existingIndiv,
-          offsetX:
-            dir === 'left'
-              ? clamp(existingIndiv.offsetX - step, -90, 90)
-              : dir === 'right'
-                ? clamp(existingIndiv.offsetX + step, -90, 90)
-                : existingIndiv.offsetX,
-          offsetY:
-            dir === 'up'
-              ? clamp(existingIndiv.offsetY - step, -90, 90)
-              : dir === 'down'
-                ? clamp(existingIndiv.offsetY + step, -90, 90)
-                : existingIndiv.offsetY,
-        };
-      } else {
-        const scaleStep = 0.03;
-        updatedIndiv = {
-          ...existingIndiv,
-          scaleX:
-            dir === 'right'
-              ? clamp(existingIndiv.scaleX + scaleStep, 0.25, 3.0)
-              : dir === 'left'
-                ? clamp(existingIndiv.scaleX - scaleStep, 0.25, 3.0)
-                : existingIndiv.scaleX,
-          scaleY:
-            dir === 'up'
-              ? clamp(existingIndiv.scaleY + scaleStep, 0.25, 3.0)
-              : dir === 'down'
-                ? clamp(existingIndiv.scaleY - scaleStep, 0.25, 3.0)
-                : existingIndiv.scaleY,
-        };
-      }
       next = {
         ...cur,
         individual: {
           ...(cur.individual ?? {}),
-          [targetId]: updatedIndiv,
+          [targetId]: {
+            ...existingIndiv,
+            offsetX: clamp(existingIndiv.offsetX + deltaX, -90, 90),
+            offsetY: clamp(existingIndiv.offsetY + deltaY, -90, 90),
+          },
         },
       };
     }
@@ -306,16 +256,115 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     onUpdateCalibration(next);
   };
 
-  const startPadHold = (dir: 'up' | 'down' | 'left' | 'right') => {
-    stopPadHold();
+  const stepCalibration = (dir: 'up' | 'down' | 'left' | 'right') => {
+    const step = 0.5;
+    if (dir === 'up') nudgeCalibration(0, -step);
+    else if (dir === 'down') nudgeCalibration(0, step);
+    else if (dir === 'left') nudgeCalibration(-step, 0);
+    else if (dir === 'right') nudgeCalibration(step, 0);
+  };
+
+  const startDirectionHold = (dir: 'up' | 'down' | 'left' | 'right') => {
+    stopDirectionHold();
     didRepeatRef.current = false;
+    stepCalibration(dir);
     holdTimeoutRef.current = window.setTimeout(() => {
       didRepeatRef.current = true;
-      stepCalibration(dir);
       holdIntervalRef.current = window.setInterval(() => {
         stepCalibration(dir);
-      }, 85);
-    }, 360);
+      }, 70);
+    }, 300);
+  };
+
+  const setScaleCalibration = (newScale: number) => {
+    const cur = calibrationRef.current;
+    const targetId = selectedZoneIdRef.current;
+    const clamp = (val: number, min: number, max: number) =>
+      Math.round(Math.min(max, Math.max(min, val)) * 100) / 100;
+
+    let next: HotspotCalibration;
+    if (targetId === 'all') {
+      const clamped = clamp(newScale, 0.5, 2.0);
+      next = {
+        ...cur,
+        scaleX: clamped,
+        scaleY: clamped,
+      };
+    } else {
+      const existingIndiv = cur.individual?.[targetId] ?? {
+        offsetX: 0,
+        offsetY: 0,
+        scaleX: 1,
+        scaleY: 1,
+      };
+      const clamped = clamp(newScale, 0.25, 3.0);
+      next = {
+        ...cur,
+        individual: {
+          ...(cur.individual ?? {}),
+          [targetId]: {
+            ...existingIndiv,
+            scaleX: clamped,
+            scaleY: clamped,
+          },
+        },
+      };
+    }
+
+    calibrationRef.current = next;
+    onUpdateCalibration(next);
+  };
+
+  const updateJoystickVector = (clientX: number, clientY: number) => {
+    if (!joystickBaseRef.current) return;
+    const rect = joystickBaseRef.current.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const dx = clientX - centerX;
+    const dy = clientY - centerY;
+    const dist = Math.hypot(dx, dy);
+    const maxRadius = Math.max(20, rect.width * 0.28);
+    const clampedDist = Math.min(dist, maxRadius);
+    const angle = Math.atan2(dy, dx);
+    const knobX = Math.cos(angle) * clampedDist;
+    const knobY = Math.sin(angle) * clampedDist;
+    setKnobOffset({x: knobX, y: knobY});
+    vectorRef.current = {x: knobX / maxRadius, y: knobY / maxRadius};
+  };
+
+  const handleJoystickPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isDraggingJoystickRef.current = true;
+    updateJoystickVector(e.clientX, e.clientY);
+
+    stopJoystickLoop();
+    joystickLoopRef.current = window.setInterval(() => {
+      const {x, y} = vectorRef.current;
+      const mag = Math.hypot(x, y);
+      if (mag > 0.1) {
+        const speed = (mag ** 1.3) * 0.75;
+        const deltaX = (x / mag) * speed;
+        const deltaY = (y / mag) * speed;
+        nudgeCalibration(deltaX, deltaY);
+      }
+    }, 45);
+  };
+
+  const handleJoystickPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingJoystickRef.current) return;
+    updateJoystickVector(e.clientX, e.clientY);
+  };
+
+  const handleJoystickPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // safe
+    }
+    isDraggingJoystickRef.current = false;
+    vectorRef.current = {x: 0, y: 0};
+    setKnobOffset({x: 0, y: 0});
+    stopJoystickLoop();
   };
 
   const selectedHotspot = useMemo(
@@ -325,6 +374,35 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         : hotspots.find((h) => h.id === selectedZoneId) ?? null,
     [hotspots, selectedZoneId],
   );
+
+  const currentCalibrationVals = useMemo(() => {
+    if (selectedZoneId === 'all') {
+      return {
+        offsetX: calibration.offsetX,
+        offsetY: calibration.offsetY,
+        scaleX: calibration.scaleX,
+        scaleY: calibration.scaleY,
+      };
+    }
+    const indiv = calibration.individual?.[selectedZoneId];
+    return (
+      indiv ?? {
+        offsetX: 0,
+        offsetY: 0,
+        scaleX: 1,
+        scaleY: 1,
+      }
+    );
+  }, [calibration, selectedZoneId]);
+
+  const currentScale = useMemo(() => {
+    return (
+      Math.round(
+        ((currentCalibrationVals.scaleX + currentCalibrationVals.scaleY) / 2) *
+          100,
+      ) / 100
+    );
+  }, [currentCalibrationVals]);
 
   const handleRenameZone = (zoneId: string, newLabel: string) => {
     if (!onUpdateHotspots) return;
@@ -445,7 +523,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
           <button
             type="button"
             onClick={() => setSelectedNoteId(null)}
-            className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
+            className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-blue-600 active:opacity-60"
           >
             <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
             <span>Setting</span>
@@ -462,7 +540,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     updatedAt: Date.now(),
                   })
                 }
-                className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#D99B00] hover:bg-amber-50 whitespace-nowrap shrink-0"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-blue-600 hover:bg-blue-50 whitespace-nowrap shrink-0"
               >
                 <ListOrdered className="h-4 w-4" />
                 <span>Insert 99 Template</span>
@@ -475,7 +553,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 onClick={() => setShowTargetPicker(true)}
                 className="flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 whitespace-nowrap shrink-0"
               >
-                <Hash className="h-3.5 w-3.5 text-[#D99B00]" />
+                <Hash className="h-3.5 w-3.5 text-blue-600" />
                 <span>Pick #</span>
               </button>
             )}
@@ -517,7 +595,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 })
               }
               aria-label="Note timestamp header button"
-              className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-center text-sm font-medium text-neutral-600 placeholder:text-neutral-400 focus:border-amber-400 focus:outline-none"
+              className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-center text-sm font-medium text-neutral-600 placeholder:text-neutral-400 focus:border-blue-500 focus:outline-none"
             />
             <button
               type="button"
@@ -566,7 +644,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 Secret # active: {activeAnalysis.targetNames[0]}
               </span>
             ) : activeAnalysis.isSpecial99List ? (
-              <span className="font-medium text-amber-700">
+              <span className="font-medium text-blue-700">
                 Add # beside one name to assign the secret number
               </span>
             ) : (
@@ -637,7 +715,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           </span>
                         </span>
                         {hasHash && (
-                          <span className="ml-2 shrink-0 text-xs font-semibold text-[#D99B00]">
+                          <span className="ml-2 shrink-0 text-xs font-semibold text-blue-600">
                             Target #
                           </span>
                         )}
@@ -663,7 +741,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
   // UNIFIED SETTING PAGE WITH FUNCTION DROPDOWN
   return (
-    <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
+    <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F0F4F8] text-neutral-900">
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24 safe-pt">
         {/* Header row: "Setting" title with "<" button immediately after */}
         <div className="flex items-center justify-between px-1 pt-3 sm:pt-5">
@@ -675,7 +753,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               type="button"
               onClick={onBackToHome}
               aria-label="Back to Home"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs border border-neutral-200/90 text-neutral-800 hover:bg-neutral-50 active:scale-95 transition-transform"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs border border-blue-200/90 text-blue-600 hover:bg-blue-50 active:scale-95 transition-transform"
             >
               <ChevronLeft className="h-6 w-6 stroke-[2.3] -ml-0.5" />
             </button>
@@ -693,7 +771,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               id="setting-function-select"
               value={activeTab}
               onChange={(e) => setActiveTab(e.target.value as SettingTab)}
-              className="w-full appearance-none rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-11 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-[#D99B00] focus:ring-2 focus:ring-amber-200 focus:outline-none transition-all cursor-pointer"
+              className="w-full appearance-none rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-11 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer"
             >
               <option value="lock-screen">Lock Screen</option>
               <option value="note">Note</option>
@@ -723,7 +801,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             <section className="rounded-2xl bg-white p-3.5 sm:p-5 shadow-xs">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display flex items-center gap-1.5 text-[15px] sm:text-base font-semibold text-neutral-900">
-                  <SlidersHorizontal className="h-4 w-4 text-neutral-500" />
+                  <SlidersHorizontal className="h-4 w-4 text-blue-600" />
                   <span>Main Page</span>
                 </h2>
                 <div className="flex items-center gap-1.5">
@@ -739,16 +817,16 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResetZoneOrAll}
-                    className="min-h-[34px] px-2 text-xs font-semibold text-[#D99B00] hover:underline"
+                    className="min-h-[34px] px-2 text-xs font-semibold text-blue-600 hover:underline"
                   >
                     {selectedZoneId === 'all' ? 'Reset All' : 'Reset Zone'}
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-col md:flex-row items-center justify-center gap-5 sm:gap-8">
-                {/* App Mapping Preview (tap any zone to select it individually) */}
-                <div className="w-[180px] sm:w-[250px] md:w-[280px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-black/10">
+              <div className="flex flex-row items-center justify-center gap-2.5 sm:gap-5 md:gap-8 w-full">
+                {/* App Mapping Preview (always beside controls) */}
+                <div className="w-[115px] xs:w-[135px] sm:w-[185px] md:w-[230px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-black/10">
                   <div className="relative aspect-[471/1024] w-full overflow-hidden">
                     <img
                       src={screenshotUrl}
@@ -757,238 +835,240 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       className="h-full w-full object-fill"
                     />
                     {hotspots.map((hotspot) => {
-                        const style = applyCalibration(hotspot, calibration);
-                        const isSelected = selectedZoneId === hotspot.id;
-                        const isDimmed =
-                          selectedZoneId !== 'all' && !isSelected;
-                        const isSpecial =
-                          hotspot.action.type === 'admin' ||
-                          hotspot.action.type === 'user' ||
-                          hotspot.action.type === 'calculator' ||
-                          hotspot.action.type === 'lock-screen' ||
-                          hotspot.action.type === 'search' ||
-                          hotspot.action.type === 'clear';
-                        return (
-                          <button
-                            key={hotspot.id}
-                            type="button"
-                            onClick={() => setSelectedZoneId(hotspot.id)}
-                            title={`Select ${hotspot.label}`}
-                            style={style}
-                            className={`absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[10px] font-bold leading-none text-white transition ${
-                              isSelected
-                                ? 'z-20 border-emerald-300 bg-emerald-500/55 ring-2 ring-white shadow-lg'
-                                : isSpecial
-                                  ? `border-amber-400 bg-amber-500/40 ${isDimmed ? 'opacity-40' : ''}`
-                                  : `border-sky-400 bg-sky-500/35 ${isDimmed ? 'opacity-40' : ''}`
-                            }`}
-                          >
-                            <span className="rounded bg-black/75 px-1 py-0.5 text-center truncate max-w-full">
-                              {hotspot.action.type === 'digit'
-                                ? hotspot.action.digit
-                                : hotspot.action.type === 'admin'
-                                  ? 'SETTING'
-                                  : hotspot.action.type === 'user'
-                                    ? 'NOTE'
-                                    : hotspot.action.type === 'calculator'
-                                      ? 'CALC'
-                                      : hotspot.action.type === 'lock-screen'
-                                        ? 'LOCK'
-                                        : hotspot.action.type === 'search'
-                                          ? 'SEARCH'
-                                          : 'AC'}
-                            </span>
-                          </button>
-                        );
-                      })}
+                      const style = applyCalibration(hotspot, calibration);
+                      const isSelected = selectedZoneId === hotspot.id;
+                      const isDimmed =
+                        selectedZoneId !== 'all' && !isSelected;
+                      const isSpecial =
+                        hotspot.action.type === 'admin' ||
+                        hotspot.action.type === 'user' ||
+                        hotspot.action.type === 'calculator' ||
+                        hotspot.action.type === 'lock-screen' ||
+                        hotspot.action.type === 'search' ||
+                        hotspot.action.type === 'clear';
+                      return (
+                        <button
+                          key={hotspot.id}
+                          type="button"
+                          onClick={() => setSelectedZoneId(hotspot.id)}
+                          title={`Select ${hotspot.label}`}
+                          style={style}
+                          className={`absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[10px] font-bold leading-none text-white transition ${
+                            isSelected
+                              ? 'z-20 border-emerald-300 bg-emerald-500/55 ring-2 ring-white shadow-lg'
+                              : isSpecial
+                                ? `border-blue-400 bg-blue-500/40 ${isDimmed ? 'opacity-40' : ''}`
+                                : `border-sky-400 bg-sky-500/35 ${isDimmed ? 'opacity-40' : ''}`
+                          }`}
+                        >
+                          <span className="rounded bg-black/75 px-0.5 py-0.5 text-center truncate max-w-full">
+                            {hotspot.action.type === 'digit'
+                              ? hotspot.action.digit
+                              : hotspot.action.type === 'admin'
+                                ? 'SETTING'
+                                : hotspot.action.type === 'user'
+                                  ? 'NOTE'
+                                  : hotspot.action.type === 'calculator'
+                                    ? 'CALC'
+                                    : hotspot.action.type === 'lock-screen'
+                                      ? 'LOCK'
+                                      : hotspot.action.type === 'search'
+                                        ? 'SEARCH'
+                                        : 'AC'}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Expanded Direction Pad with + and - sizing toggles */}
-                <div className="flex flex-col items-center gap-3 select-none w-full max-w-[280px]">
-                  {/* Expanded Mode Toggling buttons */}
-                  <div className="flex w-full items-center justify-center gap-2 rounded-2xl bg-neutral-100 p-1.5 shadow-inner">
-                    <button
-                      type="button"
-                      onClick={() => setPadMode('move')}
-                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
-                        padMode === 'move'
-                          ? 'bg-amber-500 text-white shadow-sm'
-                          : 'text-neutral-600 hover:text-neutral-900'
-                      }`}
-                    >
-                      <Move className="h-4 w-4" />
-                      <span>Move</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPadMode('size')}
-                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
-                        padMode === 'size'
-                          ? 'bg-sky-600 text-white shadow-sm'
-                          : 'text-neutral-600 hover:text-neutral-900'
-                      }`}
-                    >
-                      <Maximize2 className="h-4 w-4" />
-                      <span>Size (+ / -)</span>
-                    </button>
+                {/* Controls Beside Mini Screen: Joystick & Size Slide Bar */}
+                <div className="flex flex-col items-center gap-2 sm:gap-3.5 select-none flex-1 min-w-0 max-w-[210px] xs:max-w-[245px] sm:max-w-[310px]">
+                  {/* Active Target Zone Label */}
+                  <div className="flex w-full items-center justify-between gap-1 px-0.5">
+                    <div className="min-w-0">
+                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-600 block">
+                        Target Zone
+                      </span>
+                      <p className="max-w-[110px] xs:max-w-[145px] sm:max-w-[190px] truncate text-xs sm:text-sm font-bold text-neutral-800">
+                        {selectedHotspot ? selectedHotspot.label : 'All Zones'}
+                      </p>
+                    </div>
+                    {selectedZoneId !== 'all' ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedZoneId('all')}
+                        className="rounded-md sm:rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shrink-0"
+                      >
+                        All
+                      </button>
+                    ) : (
+                      <span className="text-[11px] sm:text-xs text-neutral-400 font-medium">Global</span>
+                    )}
                   </div>
 
-                  {/* Active Zone Label */}
-                  <div className="text-center">
-                    <p className="max-w-[220px] truncate text-xs font-semibold text-neutral-700">
-                      Target: {selectedHotspot ? selectedHotspot.label : 'All Zones'}
-                    </p>
-                  </div>
+                  {/* Virtual Analog Joystick for Up / Down / Left / Right */}
+                  <div className="flex flex-col items-center gap-1 w-full">
+                    <span className="text-[11px] sm:text-xs font-semibold text-neutral-600 flex items-center gap-1 sm:gap-1.5">
+                      <Move className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-blue-600" />
+                      <span>Joystick (Move)</span>
+                    </span>
 
-                  {/* Expanded 3x3 D-Pad with Arrows in Move Mode and + / - in Size Mode */}
-                  <div className="grid grid-cols-3 gap-2 rounded-3xl bg-neutral-100 p-3 shadow-inner">
-                    <div />
-                    <button
-                      type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones up' : 'Increase height (+)'}
-                      onPointerDown={() => startPadHold('up')}
-                      onPointerUp={stopPadHold}
-                      onPointerLeave={stopPadHold}
-                      onPointerCancel={stopPadHold}
-                      onClick={() => {
-                        if (didRepeatRef.current) {
-                          didRepeatRef.current = false;
-                          return;
-                        }
-                        stepCalibration('up');
-                      }}
-                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
+                    <div
+                      ref={joystickBaseRef}
+                      onPointerDown={handleJoystickPointerDown}
+                      onPointerMove={handleJoystickPointerMove}
+                      onPointerUp={handleJoystickPointerUp}
+                      onPointerCancel={handleJoystickPointerUp}
+                      className="relative flex h-28 w-28 xs:h-32 xs:w-32 sm:h-40 sm:w-40 items-center justify-center rounded-full border-2 border-blue-200/90 bg-gradient-to-b from-blue-50/70 via-slate-50 to-blue-100/50 shadow-inner select-none touch-none cursor-pointer"
                     >
-                      {padMode === 'size' ? (
-                        <Plus className="h-7 w-7 stroke-[2.6] text-sky-700" />
-                      ) : (
-                        <ArrowUp className="h-6 w-6 stroke-[2.3]" />
-                      )}
-                    </button>
-                    <div />
+                      {/* Crosshair guide lines */}
+                      <div className="pointer-events-none absolute h-full w-[1px] bg-blue-200/60" />
+                      <div className="pointer-events-none absolute w-full h-[1px] bg-blue-200/60" />
 
-                    <button
-                      type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones left' : 'Decrease width (-)'}
-                      onPointerDown={() => startPadHold('left')}
-                      onPointerUp={stopPadHold}
-                      onPointerLeave={stopPadHold}
-                      onPointerCancel={stopPadHold}
-                      onClick={() => {
-                        if (didRepeatRef.current) {
-                          didRepeatRef.current = false;
-                          return;
-                        }
-                        stepCalibration('left');
-                      }}
-                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
-                    >
-                      {padMode === 'size' ? (
-                        <Minus className="h-7 w-7 stroke-[2.6] text-sky-700" />
-                      ) : (
-                        <ArrowLeft className="h-6 w-6 stroke-[2.3]" />
-                      )}
-                    </button>
+                      {/* Outer concentric guide circle */}
+                      <div className="pointer-events-none absolute h-20 w-20 xs:h-24 xs:w-24 sm:h-28 sm:w-28 rounded-full border border-dashed border-blue-300/40" />
 
-                    <button
-                      type="button"
-                      aria-label="Toggle between Move and Size modes"
-                      onClick={() =>
-                        setPadMode((m) => (m === 'move' ? 'size' : 'move'))
-                      }
-                      className={`flex h-14 w-14 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-2xl font-bold shadow-sm active:scale-95 transition ${
-                        padMode === 'move'
-                          ? 'bg-amber-500 text-white'
-                          : 'bg-sky-600 text-white'
-                      }`}
-                    >
-                      {padMode === 'move' ? (
-                        <>
-                          <Move className="h-5 w-5" />
-                          <span className="mt-1 text-[11px] font-extrabold leading-none">MOVE</span>
-                        </>
-                      ) : (
-                        <>
-                          <Maximize2 className="h-5 w-5" />
-                          <span className="mt-1 text-[11px] font-extrabold leading-none">SIZE</span>
-                        </>
-                      )}
-                    </button>
+                      {/* Inner deadzone circle */}
+                      <div className="pointer-events-none absolute h-8 w-8 xs:h-9 xs:w-9 sm:h-12 sm:w-12 rounded-full border border-blue-300/50 bg-blue-100/30" />
 
-                    <button
-                      type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones right' : 'Increase width (+)'}
-                      onPointerDown={() => startPadHold('right')}
-                      onPointerUp={stopPadHold}
-                      onPointerLeave={stopPadHold}
-                      onPointerCancel={stopPadHold}
-                      onClick={() => {
-                        if (didRepeatRef.current) {
-                          didRepeatRef.current = false;
-                          return;
-                        }
-                        stepCalibration('right');
-                      }}
-                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
-                    >
-                      {padMode === 'size' ? (
-                        <Plus className="h-7 w-7 stroke-[2.6] text-sky-700" />
-                      ) : (
-                        <ArrowRight className="h-6 w-6 stroke-[2.3]" />
-                      )}
-                    </button>
+                      {/* Direction Markers & Quick Nudge Buttons around perimeter */}
+                      <button
+                        type="button"
+                        aria-label="Move up"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          startDirectionHold('up');
+                        }}
+                        onPointerUp={stopDirectionHold}
+                        onPointerLeave={stopDirectionHold}
+                        onPointerCancel={stopDirectionHold}
+                        className="absolute top-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                      </button>
 
-                    <div />
-                    <button
-                      type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones down' : 'Decrease height (-)'}
-                      onPointerDown={() => startPadHold('down')}
-                      onPointerUp={stopPadHold}
-                      onPointerLeave={stopPadHold}
-                      onPointerCancel={stopPadHold}
-                      onClick={() => {
-                        if (didRepeatRef.current) {
-                          didRepeatRef.current = false;
-                          return;
-                        }
-                        stepCalibration('down');
-                      }}
-                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
-                    >
-                      {padMode === 'size' ? (
-                        <Minus className="h-7 w-7 stroke-[2.6] text-sky-700" />
-                      ) : (
-                        <ArrowDown className="h-6 w-6 stroke-[2.3]" />
-                      )}
-                    </button>
-                    <div />
-                  </div>
+                      <button
+                        type="button"
+                        aria-label="Move down"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          startDirectionHold('down');
+                        }}
+                        onPointerUp={stopDirectionHold}
+                        onPointerLeave={stopDirectionHold}
+                        onPointerCancel={stopDirectionHold}
+                        className="absolute bottom-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                      </button>
 
-                  <p className="max-w-[220px] text-center text-xs leading-relaxed text-neutral-500">
-                    {padMode === 'move'
-                      ? 'Arrows shift position. Center toggles sizing (+ / -).'
-                      : '+ increases size, - decreases size. Center toggles move.'}
-                  </p>
+                      <button
+                        type="button"
+                        aria-label="Move left"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          startDirectionHold('left');
+                        }}
+                        onPointerUp={stopDirectionHold}
+                        onPointerLeave={stopDirectionHold}
+                        onPointerCancel={stopDirectionHold}
+                        className="absolute left-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                      </button>
 
-                  {(() => {
-                    const activeVals = selectedHotspot
-                      ? (calibration.individual?.[selectedHotspot.id] ?? {
-                          offsetX: 0,
-                          offsetY: 0,
-                          scaleX: 1,
-                          scaleY: 1,
-                        })
-                      : calibration;
-                    return (
-                      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-[11px] text-neutral-600 tabular-nums text-center">
-                        <span>X: {activeVals.offsetX.toFixed(1)}%</span>
-                        <span>Y: {activeVals.offsetY.toFixed(1)}%</span>
-                        <span>W: {activeVals.scaleX.toFixed(2)}x</span>
-                        <span>H: {activeVals.scaleY.toFixed(2)}x</span>
+                      <button
+                        type="button"
+                        aria-label="Move right"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          startDirectionHold('right');
+                        }}
+                        onPointerUp={stopDirectionHold}
+                        onPointerLeave={stopDirectionHold}
+                        onPointerCancel={stopDirectionHold}
+                        className="absolute right-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                      </button>
+
+                      {/* Joystick Thumb Stick */}
+                      <div
+                        style={{
+                          transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+                          transition: isDraggingJoystickRef.current
+                            ? 'none'
+                            : 'transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1)',
+                        }}
+                        className="pointer-events-none relative z-10 flex h-10 w-10 xs:h-12 xs:w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white shadow-lg ring-2 ring-white/95"
+                      >
+                        <div className="flex h-7 w-7 xs:h-8 xs:w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-blue-400/40 bg-gradient-to-b from-blue-600 to-blue-800 shadow-inner">
+                          <Move className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-100" />
+                        </div>
                       </div>
-                    );
-                  })()}
+                    </div>
+                  </div>
+
+                  {/* Slide Bar for Size Adjustment */}
+                  <div className="w-full space-y-1.5 rounded-xl sm:rounded-2xl bg-neutral-50 p-2 sm:p-3 border border-blue-100 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-neutral-800">
+                        <Maximize2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-blue-600" />
+                        <span>Size</span>
+                      </span>
+                      <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] sm:text-xs font-bold text-blue-700 tabular-nums font-mono border border-blue-200/80">
+                        {(currentScale * 100).toFixed(0)}%
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setScaleCalibration(currentScale - 0.05)}
+                        aria-label="Decrease size"
+                        className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
+                      >
+                        <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      </button>
+
+                      <div className="relative flex-1 flex items-center">
+                        <input
+                          type="range"
+                          min={selectedZoneId === 'all' ? 0.5 : 0.25}
+                          max={selectedZoneId === 'all' ? 2.0 : 3.0}
+                          step={0.01}
+                          value={currentScale}
+                          onChange={(e) =>
+                            setScaleCalibration(parseFloat(e.target.value))
+                          }
+                          aria-label="Size adjustment slide bar"
+                          className="w-full h-2 bg-blue-100 rounded-lg appearance-none cursor-pointer accent-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setScaleCalibration(currentScale + 0.05)}
+                        aria-label="Increase size"
+                        className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
+                      >
+                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Active Coordinates Readout */}
+                  <div className="grid grid-cols-2 xs:grid-cols-4 gap-1 w-full rounded-lg bg-blue-50/70 border border-blue-100/70 px-1.5 py-1 text-[10px] sm:text-[11px] text-blue-900 tabular-nums text-center font-medium">
+                    <span>X: {currentCalibrationVals.offsetX.toFixed(1)}%</span>
+                    <span>Y: {currentCalibrationVals.offsetY.toFixed(1)}%</span>
+                    <span>W: {currentCalibrationVals.scaleX.toFixed(2)}x</span>
+                    <span>H: {currentCalibrationVals.scaleY.toFixed(2)}x</span>
+                  </div>
+
+                  <p className="text-center text-[10px] sm:text-[11px] text-neutral-500 leading-tight">
+                    Joystick to move &middot; Slider to resize
+                  </p>
                 </div>
               </div>
 
@@ -1006,7 +1086,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         handleRenameZone(selectedHotspot.id, e.target.value)
                       }
                       placeholder="Touch zone name"
-                      className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -1020,7 +1100,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       onChange={(e) =>
                         handleChangeZoneAction(selectedHotspot.id, e.target.value)
                       }
-                      className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     >
                       <option value="digit:0">Digit 0</option>
                       <option value="digit:1">Digit 1</option>
@@ -1137,7 +1217,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       onUpdateHotspots(HOME_HOTSPOTS);
                       setSelectedZoneId('all');
                     }}
-                    className="text-xs font-medium text-[#D99B00] hover:underline"
+                    className="text-xs font-medium text-blue-600 hover:underline"
                   >
                     Restore Default Zones
                   </button>
@@ -1156,7 +1236,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       window.scrollTo({top: 0, behavior: 'smooth'});
                     }}
                     className={`flex justify-between border-b border-neutral-100 py-1.5 text-left transition-colors hover:bg-neutral-50 rounded px-1 ${
-                      selectedZoneId === h.id ? 'bg-amber-50/70' : ''
+                      selectedZoneId === h.id ? 'bg-blue-50/80 text-blue-700 font-semibold' : ''
                     }`}
                   >
                     <span className="truncate pr-2 text-neutral-600">
@@ -1175,6 +1255,36 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         {/* TAB 2: NOTE (ALL NOTE EDITING TOOLS) */}
         {activeTab === 'note' && (
           <div className="mt-4 space-y-4">
+            {/* Brief Description & Open Notes Function */}
+            <section className="rounded-2xl bg-white p-5 shadow-xs border border-blue-100/90">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 shadow-xs">
+                    <SquarePen className="h-6 w-6 stroke-[2.2]" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-bold text-neutral-900">
+                      Notes &amp; List Settings
+                    </h2>
+                    <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                      Manage folder titles, timestamp buttons, and dynamic 99-item secret numbered notes.
+                    </p>
+                  </div>
+                </div>
+
+                {onEnterMode && (
+                  <button
+                    type="button"
+                    onClick={() => onEnterMode('user')}
+                    className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all"
+                  >
+                    <SquarePen className="h-4 w-4" />
+                    <span>Open Notes</span>
+                  </button>
+                )}
+              </div>
+            </section>
+
             {(onUpdateFolderTitle || onUpdateTimestampHeaderText) && (
               <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
                 {onUpdateFolderTitle && (
@@ -1187,7 +1297,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       value={folderTitle}
                       onChange={(e) => onUpdateFolderTitle(e.target.value)}
                       placeholder="List"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                 )}
@@ -1205,7 +1315,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           onUpdateTimestampHeaderText(e.target.value)
                         }
                         placeholder="Auto date & time (or enter custom text)"
-                        className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] text-neutral-900 focus:border-amber-400 focus:outline-none"
+                        className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] text-neutral-900 focus:border-blue-500 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1220,7 +1330,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             }),
                           )
                         }
-                        className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                        className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-blue-50 hover:text-blue-600"
                       >
                         Now
                       </button>
@@ -1294,7 +1404,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                               </span>
                               <span aria-hidden="true">·</span>
                               {analysis.isSpecial99List ? (
-                                <span className="truncate text-amber-700 font-medium">
+                                <span className="truncate text-blue-700 font-medium">
                                   {analysis.totalNonEmptyLines} items
                                   {analysis.targetNames[0]
                                     ? ` · # ${analysis.targetNames[0]}`
@@ -1333,7 +1443,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <Calculator className="h-6 w-6" />
                   </div>
                   <div>
@@ -1350,7 +1460,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('calculator')}
-                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
                   >
                     Open Calculator
                   </button>
@@ -1396,7 +1506,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         ntfyTopic: calculatorSettings.ntfyTopic,
                       });
                     }}
-                    className="shrink-0 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                    className="shrink-0 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
                   >
                     Test
                   </button>
@@ -1417,7 +1527,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       })
                     }
                     placeholder="calc-peek-194277"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-neutral-400">
                     Also adjustable inside Calculator via C/AC &rarr; hold top-right icon 1.5s.
@@ -1446,7 +1556,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       }
                       className="peer sr-only"
                     />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
                   </label>
                 </div>
 
@@ -1466,7 +1576,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       });
                     }}
                     placeholder="Leave empty to use 2 digits keyed on Home Screen"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1510,7 +1620,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <Lock className="h-6 w-6" />
                   </div>
                   <div>
@@ -1527,7 +1637,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('lock-screen')}
-                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
                   >
                     Open Lock Screen
                   </button>
@@ -1586,7 +1696,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           | 'one-attempt',
                       })
                     }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
                   >
                     <option value="two-attempt">2-Attempt (Record 1st)</option>
                     <option value="one-attempt">1-Attempt (Instant)</option>
@@ -1610,7 +1720,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       })
                     }
                     placeholder="Leave blank so any 4 digits unlock"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
@@ -1642,7 +1752,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       }}
                       className="peer sr-only"
                     />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
                   </label>
                 </div>
 
@@ -1664,7 +1774,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         notifDelayMs: Number(e.target.value) || 0,
                       })
                     }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
                   >
                     <option value="0">Immediate</option>
                     <option value="2000">2 seconds</option>
@@ -1687,7 +1797,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       })
                     }
                     placeholder="https://ntfy.sh/your-private-topic"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
@@ -1713,7 +1823,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           | 'custom',
                       })
                     }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
                   >
                     <option value="starry">Starry Night</option>
                     <option value="ocean">Deep Ocean</option>
@@ -1737,7 +1847,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     <button
                       type="button"
                       onClick={() => wallpaperInputRef.current?.click()}
-                      className="rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                      className="rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
                     >
                       Choose
                     </button>
@@ -1761,7 +1871,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             | 'hide',
                         })
                       }
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     >
                       <option value="auto">Auto (Hide in Standalone)</option>
                       <option value="show">Always Show</option>
@@ -1781,7 +1891,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           islandMode: e.target.value as 'auto' | 'show' | 'hide',
                         })
                       }
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     >
                       <option value="auto">Auto (Hide in Standalone)</option>
                       <option value="show">Always Show</option>
@@ -1800,7 +1910,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-[#D99B00]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <Globe className="h-6 w-6" />
                   </div>
                   <div>
@@ -1817,7 +1927,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('search')}
-                    className="shrink-0 rounded-xl bg-[#D99B00] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-amber-600 active:scale-95 transition"
+                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
                   >
                     Open Search
                   </button>
@@ -1868,7 +1978,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           );
                         }
                       }}
-                      className="shrink-0 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-[#D99B00] hover:bg-amber-100"
+                      className="shrink-0 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
                     >
                       Test
                     </button>
@@ -1894,7 +2004,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       })
                     }
                     placeholder="Google Images"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
@@ -1915,7 +2025,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         notificationDelayMs: Number(e.target.value) || 0,
                       })
                     }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
                   >
                     <option value="0">0s (Immediate)</option>
                     <option value="1200">1.2 seconds</option>
@@ -1945,7 +2055,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       }
                       className="peer sr-only"
                     />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-[#D99B00] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
                   </label>
                 </div>
 
@@ -1962,7 +2072,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onUpdateSearchSettings?.({ntfyTopic: e.target.value})
                       }
                       placeholder="e.g. my-private-search-topic"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -1977,7 +2087,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onUpdateSearchSettings?.({webhookUrl: e.target.value})
                       }
                       placeholder="https://..."
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -2041,7 +2151,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           redirectMode: e.target.value as SearchRedirectMode,
                         })
                       }
-                      className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-amber-400 focus:outline-none"
+                      className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
                     >
                       <option value="search">Results</option>
                       <option value="webhp">Webhp URL</option>
@@ -2058,7 +2168,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         })
                       }
                       placeholder="https://www.google.com/search?tbm=isch"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   )}
                 </div>
@@ -2076,7 +2186,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                           safariBarMode: e.target.value as SearchSafariBarMode,
                         })
                       }
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     >
                       <option value="auto">Auto (PWA)</option>
                       <option value="always">Always On</option>
@@ -2095,7 +2205,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onUpdateSearchSettings?.({regionLabel: e.target.value})
                       }
                       placeholder="Singapore"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-amber-400 focus:outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2160,7 +2270,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
       </main>
 
       {activeTab === 'note' && (
-        <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-neutral-200/80 bg-[#F2F2F7]/90 backdrop-blur-md safe-pb">
+        <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-blue-200/60 bg-[#F0F4F8]/95 backdrop-blur-md safe-pb">
           <div className="mx-auto flex h-12 max-w-4xl items-center justify-between px-4">
             <div className="w-11" />
             <span className="text-xs font-normal text-neutral-600 tabular-nums">
@@ -2174,7 +2284,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 setSelectedNoteId(id);
               }}
               aria-label="New note"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-end text-[#D99B00] active:opacity-60"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-end text-blue-600 active:opacity-60"
             >
               <SquarePen className="h-5 w-5" />
             </button>

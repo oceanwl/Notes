@@ -1,3 +1,4 @@
+import {Smartphone} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {AdminNotesView} from './components/AdminNotesView';
 import {CalculatorView} from './components/CalculatorView';
@@ -117,6 +118,25 @@ export default function App() {
     });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Enforce portrait orientation and disallow rotation
+  useEffect(() => {
+    const lockPortrait = () => {
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('portrait').catch(() => {});
+        }
+      } catch {
+        // Safe to ignore in unsupported environments
+      }
+    };
+
+    lockPortrait();
+    window.addEventListener('orientationchange', lockPortrait);
+    return () => {
+      window.removeEventListener('orientationchange', lockPortrait);
     };
   }, []);
 
@@ -435,6 +455,21 @@ export default function App() {
       )}
 
       <OfflineIndicator />
+
+      {/* Mobile Landscape Orientation Blocker */}
+      <div
+        className="hidden [@media(orientation:landscape)_and_(max-height:550px)_and_(hover:none)]:flex fixed inset-0 z-[9999] flex-col items-center justify-center bg-slate-950/95 p-6 text-center text-white backdrop-blur-md select-none"
+        role="alert"
+        aria-live="assertive"
+      >
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/40 animate-pulse">
+          <Smartphone className="h-8 w-8 stroke-[1.8]" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-semibold tracking-tight">Portrait Mode Only</h2>
+        <p className="mt-1 text-sm text-neutral-300 max-w-xs leading-relaxed">
+          Screen rotation is disabled for this app. Please hold your device vertically to continue.
+        </p>
+      </div>
 
     </>
   );

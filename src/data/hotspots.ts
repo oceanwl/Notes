@@ -33,15 +33,6 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'admin'},
   },
   {
-    id: 'reddit',
-    label: 'Reddit',
-    leftPct: 2.5,
-    topPct: 31.5,
-    widthPct: 23.5,
-    heightPct: 11.0,
-    action: {type: 'clear'},
-  },
-  {
     id: 'facebook',
     label: 'Facebook (1)',
     leftPct: 26.5,
@@ -175,15 +166,6 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     widthPct: 23.5,
     heightPct: 11.5,
     action: {type: 'clear'},
-  },
-  {
-    id: 'dock-safari',
-    label: 'Safari / Search (User Mode)',
-    leftPct: 50.0,
-    topPct: 87.0,
-    widthPct: 23.5,
-    heightPct: 11.5,
-    action: {type: 'search'},
   },
   {
     id: 'dock-lock',

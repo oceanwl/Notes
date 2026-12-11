@@ -138,6 +138,14 @@ export function loadHotspots(): HomeHotspot[] {
         changed = true;
       }
 
+      // Ensure removed targets (reddit, dock-safari) are pruned from saved storage
+      if (result.some((h) => h.id === 'reddit' || h.id === 'dock-safari')) {
+        result = result.filter(
+          (h) => h.id !== 'reddit' && h.id !== 'dock-safari',
+        );
+        changed = true;
+      }
+
       if (changed) {
         saveHotspots(result);
       }

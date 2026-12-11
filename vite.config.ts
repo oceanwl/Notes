@@ -24,9 +24,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'Google',
-          short_name: 'Google',
-          description: 'Google',
+          name: 'Notes',
+          short_name: 'Notes',
+          description: 'An iOS-style Notes PWA with an interactive Home Screen launcher, List folder, and dynamic 99-item numbered lists.',
           theme_color: '#020817',
           background_color: '#000000',
           display: 'standalone',
@@ -93,6 +93,7 @@ export default defineConfig(() => {
     server: {
       host: '0.0.0.0',
       port: 3000,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
