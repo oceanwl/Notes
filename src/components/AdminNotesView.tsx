@@ -179,12 +179,14 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const holdIntervalRef = useRef<number | null>(null);
   const didRepeatRef = useRef(false);
 
-  // Virtual Joystick & Slide Bar State
+  // Virtual Joystick & Vertical Size Slide Bar State
   const [knobOffset, setKnobOffset] = useState<{x: number; y: number}>({x: 0, y: 0});
   const joystickBaseRef = useRef<HTMLDivElement | null>(null);
   const isDraggingJoystickRef = useRef(false);
   const vectorRef = useRef<{x: number; y: number}>({x: 0, y: 0});
   const joystickLoopRef = useRef<number | null>(null);
+  const sizeTrackRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingSizeRef = useRef(false);
 
   useEffect(() => {
     calibrationRef.current = calibration;
@@ -323,13 +325,43 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     const dx = clientX - centerX;
     const dy = clientY - centerY;
     const dist = Math.hypot(dx, dy);
-    const maxRadius = Math.max(20, rect.width * 0.28);
+    const maxRadius = Math.max(10, rect.width * 0.28);
     const clampedDist = Math.min(dist, maxRadius);
     const angle = Math.atan2(dy, dx);
     const knobX = Math.cos(angle) * clampedDist;
     const knobY = Math.sin(angle) * clampedDist;
     setKnobOffset({x: knobX, y: knobY});
     vectorRef.current = {x: knobX / maxRadius, y: knobY / maxRadius};
+  };
+
+  const updateVerticalSizeFromClientY = (clientY: number) => {
+    if (!sizeTrackRef.current) return;
+    const rect = sizeTrackRef.current.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const minVal = selectedZoneIdRef.current === 'all' ? 0.5 : 0.25;
+    const maxVal = selectedZoneIdRef.current === 'all' ? 2.0 : 3.0;
+    const ratioFromBottom = Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height));
+    setScaleCalibration(minVal + ratioFromBottom * (maxVal - minVal));
+  };
+
+  const handleSizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isDraggingSizeRef.current = true;
+    updateVerticalSizeFromClientY(e.clientY);
+  };
+
+  const handleSizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSizeRef.current) return;
+    updateVerticalSizeFromClientY(e.clientY);
+  };
+
+  const handleSizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // safe
+    }
+    isDraggingSizeRef.current = false;
   };
 
   const handleJoystickPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -515,7 +547,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     const lines = getNonEmptyLines(activeNote.content);
 
     return (
-      <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
+      <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
         <header
           className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-100 bg-white/95 px-2 pb-2 backdrop-blur-md"
           style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
@@ -573,49 +605,16 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         </header>
 
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 pb-12 pt-4">
-          {/* Editable Note Header Timestamp Button */}
-          <div className="mb-3 flex items-center gap-2">
-            <input
-              type="text"
-              value={activeNote.customDateText ?? ''}
-              onChange={(e) =>
-                onUpdateNote({
-                  ...activeNote,
-                  customDateText: e.target.value,
-                })
-              }
-              placeholder={
-                timestampHeaderText ||
-                new Date(activeNote.updatedAt).toLocaleString([], {
-                  month: 'long',
-                  day: 'numeric',
-                  year: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })
-              }
-              aria-label="Note timestamp header button"
-              className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-center text-sm font-medium text-neutral-600 placeholder:text-neutral-400 focus:border-blue-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateNote({
-                  ...activeNote,
-                  customDateText: new Date().toLocaleString([], {
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  }),
-                })
-              }
-              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              Now
-            </button>
-          </div>
+          {/* Read-only Note Timestamp */}
+          <p className="mb-3 text-center text-xs font-medium text-neutral-400">
+            {new Date(activeNote.updatedAt).toLocaleString([], {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+          </p>
 
           <input
             type="text"
@@ -677,7 +676,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             onClick={() => setShowTargetPicker(false)}
           >
             <div
-              className="flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-3xl sm:rounded-2xl bg-white shadow-2xl"
+              className="flex max-h-[calc(var(--app-h,100dvh)*0.8)] w-full max-w-md flex-col rounded-t-3xl sm:rounded-2xl bg-white shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4">
@@ -733,7 +732,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
   const tabs: {id: SettingTab; label: string}[] = [
     {id: 'lock-screen', label: 'Lock Screen'},
-    {id: 'note', label: 'Note'},
+    {id: 'note', label: 'Notes'},
     {id: 'calculator', label: 'Calculator'},
     {id: 'search', label: 'Search'},
     {id: 'main-page', label: 'Main Page'},
@@ -741,7 +740,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
   // UNIFIED SETTING PAGE WITH FUNCTION DROPDOWN
   return (
-    <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F0F4F8] text-neutral-900">
+    <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-[#F0F4F8] text-neutral-900">
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24 safe-pt">
         {/* Header row: "Setting" title with "<" button immediately after */}
         <div className="flex items-center justify-between px-1 pt-3 sm:pt-5">
@@ -774,7 +773,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               className="w-full appearance-none rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-11 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer"
             >
               <option value="lock-screen">Lock Screen</option>
-              <option value="note">Note</option>
+              <option value="note">Notes</option>
               <option value="calculator">Calculator</option>
               <option value="search">Search</option>
               <option value="main-page">Main Page</option>
@@ -824,9 +823,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-row items-center justify-center gap-2.5 sm:gap-5 md:gap-8 w-full">
-                {/* App Mapping Preview (always beside controls) */}
-                <div className="w-[115px] xs:w-[135px] sm:w-[185px] md:w-[230px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-black/10">
+              <div className="flex flex-row items-center justify-center gap-3 sm:gap-6 w-full">
+                {/* App Mapping Preview (much larger than joystick and vertical slider) */}
+                <div className="flex-1 min-w-0 max-w-[300px] sm:max-w-[340px] overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-black/10">
                   <div className="relative aspect-[471/1024] w-full overflow-hidden">
                     <img
                       src={screenshotUrl}
@@ -861,7 +860,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                 : `border-sky-400 bg-sky-500/35 ${isDimmed ? 'opacity-40' : ''}`
                           }`}
                         >
-                          <span className="rounded bg-black/75 px-0.5 py-0.5 text-center truncate max-w-full">
+                          <span className="rounded bg-black/75 px-1 py-0.5 text-center truncate max-w-full">
                             {hotspot.action.type === 'digit'
                               ? hotspot.action.digit
                               : hotspot.action.type === 'admin'
@@ -882,55 +881,37 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </div>
                 </div>
 
-                {/* Controls Beside Mini Screen: Joystick & Size Slide Bar */}
-                <div className="flex flex-col items-center gap-2 sm:gap-3.5 select-none flex-1 min-w-0 max-w-[210px] xs:max-w-[245px] sm:max-w-[310px]">
+                {/* Compact Controls Beside Screen Mapping: 50% Smaller Joystick & Vertical Size Adjuster Below */}
+                <div className="flex flex-col items-center gap-3.5 select-none w-[82px] sm:w-[104px] shrink-0">
                   {/* Active Target Zone Label */}
-                  <div className="flex w-full items-center justify-between gap-1 px-0.5">
-                    <div className="min-w-0">
-                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-600 block">
-                        Target Zone
-                      </span>
-                      <p className="max-w-[110px] xs:max-w-[145px] sm:max-w-[190px] truncate text-xs sm:text-sm font-bold text-neutral-800">
-                        {selectedHotspot ? selectedHotspot.label : 'All Zones'}
-                      </p>
-                    </div>
-                    {selectedZoneId !== 'all' ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedZoneId('all')}
-                        className="rounded-md sm:rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-blue-700 hover:bg-blue-100 transition shrink-0"
-                      >
-                        All
-                      </button>
-                    ) : (
-                      <span className="text-[11px] sm:text-xs text-neutral-400 font-medium">Global</span>
-                    )}
+                  <div className="flex flex-col items-center text-center w-full gap-0.5">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600">
+                      Target
+                    </span>
+                    <p className="w-full truncate text-[11px] sm:text-xs font-bold text-neutral-800">
+                      {selectedHotspot ? selectedHotspot.label : 'All Zones'}
+                    </p>
                   </div>
 
-                  {/* Virtual Analog Joystick for Up / Down / Left / Right */}
+                  {/* Virtual Analog Joystick (reduced by 50%) */}
                   <div className="flex flex-col items-center gap-1 w-full">
-                    <span className="text-[11px] sm:text-xs font-semibold text-neutral-600 flex items-center gap-1 sm:gap-1.5">
-                      <Move className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-blue-600" />
-                      <span>Joystick (Move)</span>
-                    </span>
-
                     <div
                       ref={joystickBaseRef}
                       onPointerDown={handleJoystickPointerDown}
                       onPointerMove={handleJoystickPointerMove}
                       onPointerUp={handleJoystickPointerUp}
                       onPointerCancel={handleJoystickPointerUp}
-                      className="relative flex h-28 w-28 xs:h-32 xs:w-32 sm:h-40 sm:w-40 items-center justify-center rounded-full border-2 border-blue-200/90 bg-gradient-to-b from-blue-50/70 via-slate-50 to-blue-100/50 shadow-inner select-none touch-none cursor-pointer"
+                      className="relative flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-full border-2 border-blue-200/90 bg-gradient-to-b from-blue-50/70 via-slate-50 to-blue-100/50 shadow-inner select-none touch-none cursor-pointer"
                     >
                       {/* Crosshair guide lines */}
                       <div className="pointer-events-none absolute h-full w-[1px] bg-blue-200/60" />
                       <div className="pointer-events-none absolute w-full h-[1px] bg-blue-200/60" />
 
                       {/* Outer concentric guide circle */}
-                      <div className="pointer-events-none absolute h-20 w-20 xs:h-24 xs:w-24 sm:h-28 sm:w-28 rounded-full border border-dashed border-blue-300/40" />
+                      <div className="pointer-events-none absolute h-10 w-10 sm:h-14 sm:w-14 rounded-full border border-dashed border-blue-300/40" />
 
                       {/* Inner deadzone circle */}
-                      <div className="pointer-events-none absolute h-8 w-8 xs:h-9 xs:w-9 sm:h-12 sm:w-12 rounded-full border border-blue-300/50 bg-blue-100/30" />
+                      <div className="pointer-events-none absolute h-4 w-4 sm:h-6 sm:w-6 rounded-full border border-blue-300/50 bg-blue-100/30" />
 
                       {/* Direction Markers & Quick Nudge Buttons around perimeter */}
                       <button
@@ -943,9 +924,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute top-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute top-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                        <ArrowUp className="h-2.5 w-2.5 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -958,9 +939,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute bottom-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute bottom-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                        <ArrowDown className="h-2.5 w-2.5 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -973,9 +954,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute left-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute left-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                        <ArrowLeft className="h-2.5 w-2.5 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -988,9 +969,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute right-1 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute right-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
+                        <ArrowRight className="h-2.5 w-2.5 stroke-[2.5]" />
                       </button>
 
                       {/* Joystick Thumb Stick */}
@@ -1001,74 +982,91 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             ? 'none'
                             : 'transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1)',
                         }}
-                        className="pointer-events-none relative z-10 flex h-10 w-10 xs:h-12 xs:w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white shadow-lg ring-2 ring-white/95"
+                        className="pointer-events-none relative z-10 flex h-5 w-5 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white shadow-md ring-1 ring-white/95"
                       >
-                        <div className="flex h-7 w-7 xs:h-8 xs:w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-blue-400/40 bg-gradient-to-b from-blue-600 to-blue-800 shadow-inner">
-                          <Move className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-100" />
+                        <div className="flex h-3.5 w-3.5 sm:h-5 sm:w-5 items-center justify-center rounded-full border border-blue-400/40 bg-gradient-to-b from-blue-600 to-blue-800 shadow-inner">
+                          <Move className="h-2 w-2 sm:h-3 sm:w-3 text-blue-100" />
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Slide Bar for Size Adjustment */}
-                  <div className="w-full space-y-1.5 rounded-xl sm:rounded-2xl bg-neutral-50 p-2 sm:p-3 border border-blue-100 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-neutral-800">
-                        <Maximize2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-blue-600" />
-                        <span>Size</span>
-                      </span>
-                      <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] sm:text-xs font-bold text-blue-700 tabular-nums font-mono border border-blue-200/80">
-                        {(currentScale * 100).toFixed(0)}%
-                      </span>
-                    </div>
+                  {/* Vertical Size Adjuster Below Joystick */}
+                  {(() => {
+                    const minScale = selectedZoneId === 'all' ? 0.5 : 0.25;
+                    const maxScale = selectedZoneId === 'all' ? 2.0 : 3.0;
+                    const scaleRatio = Math.min(
+                      1,
+                      Math.max(0, (currentScale - minScale) / (maxScale - minScale)),
+                    );
+                    return (
+                      <div className="w-full flex flex-col items-center gap-2 rounded-2xl bg-neutral-50 p-2.5 border border-blue-100 shadow-xs">
+                        <div className="flex flex-col items-center gap-0.5">
+                          <span className="flex items-center gap-1 text-[10px] sm:text-xs font-semibold text-neutral-700">
+                            <Maximize2 className="h-3 w-3 text-blue-600" />
+                            <span>Size</span>
+                          </span>
+                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 tabular-nums font-mono border border-blue-200/80">
+                            {(currentScale * 100).toFixed(0)}%
+                          </span>
+                        </div>
 
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setScaleCalibration(currentScale - 0.05)}
-                        aria-label="Decrease size"
-                        className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
-                      >
-                        <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setScaleCalibration(currentScale + 0.05)}
+                          aria-label="Increase size"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
+                        >
+                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                        </button>
 
-                      <div className="relative flex-1 flex items-center">
-                        <input
-                          type="range"
-                          min={selectedZoneId === 'all' ? 0.5 : 0.25}
-                          max={selectedZoneId === 'all' ? 2.0 : 3.0}
-                          step={0.01}
-                          value={currentScale}
-                          onChange={(e) =>
-                            setScaleCalibration(parseFloat(e.target.value))
-                          }
-                          aria-label="Size adjustment slide bar"
-                          className="w-full h-2 bg-blue-100 rounded-lg appearance-none cursor-pointer accent-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                        />
+                        <div
+                          ref={sizeTrackRef}
+                          role="slider"
+                          tabIndex={0}
+                          aria-label="Size adjustment vertical slide bar"
+                          aria-orientation="vertical"
+                          aria-valuemin={minScale}
+                          aria-valuemax={maxScale}
+                          aria-valuenow={currentScale}
+                          onPointerDown={handleSizePointerDown}
+                          onPointerMove={handleSizePointerMove}
+                          onPointerUp={handleSizePointerUp}
+                          onPointerCancel={handleSizePointerUp}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+                              e.preventDefault();
+                              setScaleCalibration(currentScale + 0.05);
+                            } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+                              e.preventDefault();
+                              setScaleCalibration(currentScale - 0.05);
+                            }
+                          }}
+                          className="relative flex h-32 sm:h-40 w-8 items-center justify-center touch-none select-none cursor-ns-resize focus:outline-none"
+                        >
+                          <div className="relative h-full w-2 rounded-full bg-blue-100 overflow-visible">
+                            <div
+                              className="absolute bottom-0 left-0 right-0 rounded-full bg-blue-600"
+                              style={{height: `${scaleRatio * 100}%`}}
+                            />
+                            <div
+                              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 h-4 w-4 rounded-full bg-blue-600 ring-2 ring-white shadow-md"
+                              style={{bottom: `${scaleRatio * 100}%`}}
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setScaleCalibration(currentScale - 0.05)}
+                          aria-label="Decrease size"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
+                        >
+                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
+                        </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setScaleCalibration(currentScale + 0.05)}
-                        aria-label="Increase size"
-                        className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 transition"
-                      >
-                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Active Coordinates Readout */}
-                  <div className="grid grid-cols-2 xs:grid-cols-4 gap-1 w-full rounded-lg bg-blue-50/70 border border-blue-100/70 px-1.5 py-1 text-[10px] sm:text-[11px] text-blue-900 tabular-nums text-center font-medium">
-                    <span>X: {currentCalibrationVals.offsetX.toFixed(1)}%</span>
-                    <span>Y: {currentCalibrationVals.offsetY.toFixed(1)}%</span>
-                    <span>W: {currentCalibrationVals.scaleX.toFixed(2)}x</span>
-                    <span>H: {currentCalibrationVals.scaleY.toFixed(2)}x</span>
-                  </div>
-
-                  <p className="text-center text-[10px] sm:text-[11px] text-neutral-500 leading-tight">
-                    Joystick to move &middot; Slider to resize
-                  </p>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1267,7 +1265,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       Notes &amp; List Settings
                     </h2>
                     <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                      Manage folder titles, timestamp buttons, and dynamic 99-item secret numbered notes.
+                      Manage folder titles and dynamic 99-item secret numbered notes.
                     </p>
                   </div>
                 </div>
@@ -1285,67 +1283,20 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </div>
             </section>
 
-            {(onUpdateFolderTitle || onUpdateTimestampHeaderText) && (
+            {onUpdateFolderTitle && (
               <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
-                {onUpdateFolderTitle && (
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
-                      Folder Name
-                    </label>
-                    <input
-                      type="text"
-                      value={folderTitle}
-                      onChange={(e) => onUpdateFolderTitle(e.target.value)}
-                      placeholder="List"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                {onUpdateTimestampHeaderText && (
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
-                      Note Timestamp Button
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={timestampHeaderText}
-                        onChange={(e) =>
-                          onUpdateTimestampHeaderText(e.target.value)
-                        }
-                        placeholder="Auto date & time (or enter custom text)"
-                        className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] text-neutral-900 focus:border-blue-500 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateTimestampHeaderText(
-                            new Date().toLocaleString([], {
-                              month: 'long',
-                              day: 'numeric',
-                              year: 'numeric',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            }),
-                          )
-                        }
-                        className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-blue-50 hover:text-blue-600"
-                      >
-                        Now
-                      </button>
-                      {timestampHeaderText && (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateTimestampHeaderText('')}
-                          className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-500 hover:bg-neutral-50"
-                        >
-                          Auto
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-500 mb-1.5">
+                    Folder Name
+                  </label>
+                  <input
+                    type="text"
+                    value={folderTitle}
+                    onChange={(e) => onUpdateFolderTitle(e.target.value)}
+                    placeholder="List"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
               </section>
             )}
 
@@ -1440,18 +1391,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         {/* TAB 3: CALCULATOR */}
         {activeTab === 'calculator' && (
           <div className="mt-4 space-y-4">
-            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Calculator className="h-6 w-6" />
+            {/* Brief Description & Open Calculator Function */}
+            <section className="rounded-2xl bg-white p-5 shadow-xs border border-blue-100/90">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 shadow-xs">
+                    <Calculator className="h-6 w-6 stroke-[2.2]" />
                   </div>
                   <div>
-                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                    <h2 className="font-display text-base font-bold text-neutral-900">
                       Calculator Settings
                     </h2>
-                    <p className="text-xs text-neutral-500">
-                      Triggered via Calculator app icon on Main Page
+                    <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                      Configure secret number forcing, silent Lock Screen alerts on equals, and ntfy.sh push integration.
                     </p>
                   </div>
                 </div>
@@ -1460,12 +1412,16 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('calculator')}
-                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
+                    className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all"
                   >
-                    Open Calculator
+                    <Calculator className="h-4 w-4" />
+                    <span>Open Calculator</span>
                   </button>
                 )}
               </div>
+            </section>
+
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
 
               <div className="divide-y divide-neutral-100">
                 {/* Always-On Silent Notification & Return Icon */}
@@ -1617,18 +1573,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               }}
             />
 
-            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Lock className="h-6 w-6" />
+            {/* Brief Description & Open Lock Screen Function */}
+            <section className="rounded-2xl bg-white p-5 shadow-xs border border-blue-100/90">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 shadow-xs">
+                    <Lock className="h-6 w-6 stroke-[2.2]" />
                   </div>
                   <div>
-                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                    <h2 className="font-display text-base font-bold text-neutral-900">
                       Lock Screen Settings
                     </h2>
-                    <p className="text-xs text-neutral-500">
-                      Unlocking directs to Main Page · Double tap Emergency to unlock
+                    <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                      Configure 2-attempt passcode capture, silent alerts, custom wallpapers, and unlock behavior to return to the Main Page.
                     </p>
                   </div>
                 </div>
@@ -1637,12 +1594,16 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('lock-screen')}
-                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
+                    className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all"
                   >
-                    Open Lock Screen
+                    <Lock className="h-4 w-4" />
+                    <span>Open Lock Screen</span>
                   </button>
                 )}
               </div>
+            </section>
+
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
 
               <div className="divide-y divide-neutral-100">
                 {/* Recorded 1st Code Peek & Clear */}
@@ -1907,18 +1868,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         {/* TAB 5: SEARCH */}
         {activeTab === 'search' && (
           <div className="mt-4 space-y-4">
-            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Globe className="h-6 w-6" />
+            {/* Brief Description & Open Search Function */}
+            <section className="rounded-2xl bg-white p-5 shadow-xs border border-blue-100/90">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 shadow-xs">
+                    <Globe className="h-6 w-6 stroke-[2.2]" />
                   </div>
                   <div>
-                    <h2 className="font-display text-base font-semibold text-neutral-900">
+                    <h2 className="font-display text-base font-bold text-neutral-900">
                       Search Settings
                     </h2>
-                    <p className="text-xs text-neutral-500">
-                      Triggered via Safari app icon on Main Page
+                    <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                      Configure Google redirect endpoints, silent search alerts, push relays, Safari toolbar, and view recent queries.
                     </p>
                   </div>
                 </div>
@@ -1927,12 +1889,16 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onEnterMode('search')}
-                    className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition"
+                    className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all"
                   >
-                    Open Search
+                    <Globe className="h-4 w-4" />
+                    <span>Open Search</span>
                   </button>
                 )}
               </div>
+            </section>
+
+            <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
 
               <div className="divide-y divide-neutral-100">
                 {/* Permission Status & Test */}

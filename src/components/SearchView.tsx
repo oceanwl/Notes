@@ -452,7 +452,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 h-dvh max-h-dvh overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
+      className={`fixed inset-0 h-full max-h-full overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
         isExiting
           ? 'animate-app-exit pointer-events-none'
           : skipEnterAnimation
@@ -508,7 +508,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             </nav>
           </div>
 
-          {/* Right: PWA Install, Apps Grid, Profile */}
+          {/* Right: PWA Install, Apps Grid, Sign-in (returns to Main Screen) */}
           <div className="relative flex items-center gap-1 sm:gap-2">
             <PWAInstallButton variant="compact" />
 
@@ -534,9 +534,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={onBackToHome}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-[#f1f3f4] transition"
-              aria-label="Account and notification setup"
+              aria-label="Return to Main Screen"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a73e8] text-white">
                 <User className="w-4 h-4" />
@@ -593,7 +593,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
       </header>
 
       {/* Main Centered Google Images Search Area */}
-      <main className="flex-1 min-h-0 overflow-hidden flex flex-col items-center px-4 pt-[9vh] sm:pt-[13vh] pb-4">
+      <main
+        className="flex-1 min-h-0 overflow-hidden flex flex-col items-center px-4 pb-4"
+        style={{paddingTop: 'calc(var(--app-h, 100dvh) * 0.09)'}}
+      >
         <div className="mb-6 sm:mb-7">
           <GoogleLogo showImagesLabel={activeTab === 'images'} />
         </div>

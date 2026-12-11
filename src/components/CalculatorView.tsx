@@ -681,9 +681,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   else if (len === 9) fontScale = 0.75;
   else if (len >= 10) fontScale = Math.max(0.42, 0.75 * (9 / len));
 
-  const gridGap = 'clamp(9px, 2.15vw, 11px)';
+  const gridGap = 'clamp(9px, calc(var(--app-w, 100vw) * 0.0215), 11px)';
   const btnSize =
-    'clamp(56px, min(calc((min(100vw, 440px) - 32px - (3 * clamp(9px, 2.15vw, 11px))) / 4), calc((100dvh - env(safe-area-inset-top, 0px) - 245px) / 5)), 92px)';
+    'clamp(56px, min(calc((min(var(--app-w, 100vw), 440px) - 32px - (3 * clamp(9px, calc(var(--app-w, 100vw) * 0.0215), 11px))) / 4), calc((var(--app-h, 100dvh) - env(safe-area-inset-top, 0px) - 245px) / 5)), 92px)';
   const keypadWidth = `calc(${btnSize} * 4 + ${gridGap} * 3)`;
 
   const opBtnStyle = (op: OpKey, id: string): React.CSSProperties => {
@@ -735,9 +735,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         className="relative mx-auto flex h-full w-full max-w-[440px] flex-col justify-between bg-black text-white select-none overflow-hidden"
       style={{
         paddingTop:
-          'max(calc(env(safe-area-inset-top, 0px) + 20px), calc(100dvh * 0.074), 64px)',
+          'max(calc(env(safe-area-inset-top, 0px) + 20px), calc(var(--app-h, 100dvh) * 0.074), 64px)',
         paddingBottom:
-          'max(calc(100dvh * 0.068), calc(env(safe-area-inset-bottom, 0px) + 24px))',
+          'max(calc(var(--app-h, 100dvh) * 0.068), calc(env(safe-area-inset-bottom, 0px) + 24px))',
         paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
         paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
         touchAction: 'manipulation',

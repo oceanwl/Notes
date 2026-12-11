@@ -1,5 +1,4 @@
-import {Smartphone} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {AdminNotesView} from './components/AdminNotesView';
 import {CalculatorView} from './components/CalculatorView';
 import {HomeScreen} from './components/HomeScreen';
@@ -81,10 +80,13 @@ export default function App() {
     ResolvedNoteView[]
   >([]);
 
+  const [lockedRotationDeg, setLockedRotationDeg] = useState<number | null>(null);
+
   // Update status bar styling across all pages
   useEffect(() => {
     let bg = '#F2F2F7';
     if (mode === 'home') bg = '#072462';
+    else if (mode === 'admin') bg = '#F0F4F8';
     else if (mode === 'calculator') bg = '#000000';
     else if (mode === 'search') bg = '#ffffff';
     else if (mode === 'lock-screen') {
@@ -121,9 +123,9 @@ export default function App() {
     };
   }, []);
 
-  // Enforce portrait orientation and disallow rotation
+  // Enforce portrait orientation and silently counter-rotate if mobile browser rotates
   useEffect(() => {
-    const lockPortrait = () => {
+    const updateOrientationLock = () => {
       try {
         if (screen.orientation && typeof screen.orientation.lock === 'function') {
           screen.orientation.lock('portrait').catch(() => {});
@@ -131,12 +133,41 @@ export default function App() {
       } catch {
         // Safe to ignore in unsupported environments
       }
+
+      const isTouchOnly = window.matchMedia(
+        '(hover: none) and (pointer: coarse)',
+      ).matches;
+      const isLandscape = window.innerWidth > window.innerHeight;
+      if (!isTouchOnly || !isLandscape) {
+        setLockedRotationDeg(null);
+        return;
+      }
+
+      const legacyOrientation = (
+        window as unknown as {orientation?: number}
+      ).orientation;
+      const angle =
+        typeof screen.orientation?.angle === 'number'
+          ? screen.orientation.angle
+          : typeof legacyOrientation === 'number'
+            ? legacyOrientation
+            : 90;
+
+      if (angle === 270 || angle === -90) {
+        setLockedRotationDeg(90);
+      } else {
+        setLockedRotationDeg(-90);
+      }
     };
 
-    lockPortrait();
-    window.addEventListener('orientationchange', lockPortrait);
+    updateOrientationLock();
+    window.addEventListener('resize', updateOrientationLock);
+    window.addEventListener('orientationchange', updateOrientationLock);
+    screen.orientation?.addEventListener?.('change', updateOrientationLock);
     return () => {
-      window.removeEventListener('orientationchange', lockPortrait);
+      window.removeEventListener('resize', updateOrientationLock);
+      window.removeEventListener('orientationchange', updateOrientationLock);
+      screen.orientation?.removeEventListener?.('change', updateOrientationLock);
     };
   }, []);
 
@@ -353,8 +384,28 @@ export default function App() {
   const showLockScreen = mode === 'lock-screen' || exitingMode === 'lock-screen';
   const showSearch = mode === 'search' || exitingMode === 'search';
 
+  const portraitLockStyle: React.CSSProperties | undefined =
+    lockedRotationDeg !== null
+      ? ({
+          position: 'fixed',
+          top: '50%',
+          left: '50%',
+          width: '100dvh',
+          height: '100vw',
+          transform: `translate(-50%, -50%) rotate(${lockedRotationDeg}deg)`,
+          transformOrigin: 'center center',
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          '--app-w': '100dvh',
+          '--app-h': '100vw',
+        } as React.CSSProperties)
+      : undefined;
+
   return (
-    <>
+    <div
+      style={portraitLockStyle}
+      className={lockedRotationDeg === null ? 'min-h-full w-full' : undefined}
+    >
       {showHome && (
         <HomeScreen
           screenshotUrl={screenshotUrl}
@@ -455,22 +506,6 @@ export default function App() {
       )}
 
       <OfflineIndicator />
-
-      {/* Mobile Landscape Orientation Blocker */}
-      <div
-        className="hidden [@media(orientation:landscape)_and_(max-height:550px)_and_(hover:none)]:flex fixed inset-0 z-[9999] flex-col items-center justify-center bg-slate-950/95 p-6 text-center text-white backdrop-blur-md select-none"
-        role="alert"
-        aria-live="assertive"
-      >
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/40 animate-pulse">
-          <Smartphone className="h-8 w-8 stroke-[1.8]" />
-        </div>
-        <h2 className="mt-4 font-display text-lg font-semibold tracking-tight">Portrait Mode Only</h2>
-        <p className="mt-1 text-sm text-neutral-300 max-w-xs leading-relaxed">
-          Screen rotation is disabled for this app. Please hold your device vertically to continue.
-        </p>
-      </div>
-
-    </>
+    </div>
   );
 }

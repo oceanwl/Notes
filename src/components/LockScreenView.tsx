@@ -405,7 +405,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
         {/* Passcode Header */}
         <div
           className="flex flex-col items-center"
-          style={{marginTop: 'clamp(10px, 3vh, 32px)'}}
+          style={{marginTop: 'clamp(10px, calc(var(--app-h, 100dvh) * 0.03), 32px)'}}
         >
           {!showStatusBar && (
             <div className="mb-[10px] opacity-90" aria-hidden="true">
@@ -451,8 +451,8 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
           aria-label="Passcode Keypad"
           className="my-auto grid grid-cols-3 items-center justify-center"
           style={{
-            columnGap: 'clamp(20px, 6.2vw, 28px)',
-            rowGap: 'clamp(13px, 2.2vh, 18px)',
+            columnGap: 'clamp(20px, calc(var(--app-w, 100vw) * 0.062), 28px)',
+            rowGap: 'clamp(13px, calc(var(--app-h, 100dvh) * 0.022), 18px)',
           }}
         >
           {KEYPAD_KEYS.map((item) => {
@@ -476,8 +476,8 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
                   }
                 }}
                 style={{
-                  width: 'clamp(68px, 19.4vw, 80px)',
-                  height: 'clamp(68px, 19.4vw, 80px)',
+                  width: 'clamp(68px, calc(var(--app-w, 100vw) * 0.194), 80px)',
+                  height: 'clamp(68px, calc(var(--app-w, 100vw) * 0.194), 80px)',
                   backgroundColor: isPressed
                     ? 'rgba(255, 255, 255, 0.52)'
                     : 'rgba(255, 255, 255, 0.17)',
@@ -491,7 +491,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
               >
                 <span
                   className="font-normal leading-[1.04] tracking-[-0.02em]"
-                  style={{fontSize: 'clamp(30px, 8.4vw, 36px)'}}
+                  style={{fontSize: 'clamp(30px, calc(var(--app-w, 100vw) * 0.084), 36px)'}}
                 >
                   {item.digit}
                 </span>
@@ -510,7 +510,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
           className="flex w-full items-center justify-between px-2 py-1.5"
           style={{
             maxWidth:
-              'calc(clamp(68px, 19.4vw, 80px) * 3 + clamp(20px, 6.2vw, 28px) * 2 + 12px)',
+              'calc(clamp(68px, calc(var(--app-w, 100vw) * 0.194), 80px) * 3 + clamp(20px, calc(var(--app-w, 100vw) * 0.062), 28px) * 2 + 12px)',
           }}
         >
           <button

@@ -391,7 +391,10 @@ export async function loadHomeScreenshot(): Promise<string> {
       req.onerror = () => reject(req.error);
     });
     if (result) {
-      if (result.includes('image_4993b619.png')) {
+      if (
+        result.includes('image_4993b619.png') ||
+        result.includes('image_1e170f53.png')
+      ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
       return result;
@@ -403,7 +406,10 @@ export async function loadHomeScreenshot(): Promise<string> {
   try {
     const fallback = localStorage.getItem(SCREENSHOT_FALLBACK_KEY);
     if (fallback) {
-      if (fallback.includes('image_4993b619.png')) {
+      if (
+        fallback.includes('image_4993b619.png') ||
+        fallback.includes('image_1e170f53.png')
+      ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
       return fallback;
