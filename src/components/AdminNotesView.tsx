@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Globe,
   Hash,
@@ -12,7 +13,9 @@ import {
   ListOrdered,
   Lock,
   Maximize2,
+  Minus,
   Move,
+  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -658,57 +661,51 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     {id: 'main-page', label: 'Main Page'},
   ];
 
-  // UNIFIED SETTING PAGE WITH HORIZONTAL TABS
+  // UNIFIED SETTING PAGE WITH FUNCTION DROPDOWN
   return (
     <div className="flex min-h-screen min-h-[100dvh] w-full flex-col bg-[#F2F2F7] text-neutral-900">
-      <header
-        className="sticky top-0 z-30 flex items-center justify-between bg-[#F2F2F7]/90 px-2 pb-2 backdrop-blur-md"
-        style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
-      >
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="flex min-h-[44px] items-center gap-0.5 px-2 text-[17px] font-medium text-[#D99B00] active:opacity-60"
-        >
-          <ChevronLeft className="h-6 w-6 -ml-1 stroke-[2.2]" />
-          <span>Home</span>
-        </button>
-
-        <div className="flex items-center gap-2 pr-2">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24 safe-pt">
+        {/* Header row: "Setting" title with "<" button immediately after */}
+        <div className="flex items-center justify-between px-1 pt-3 sm:pt-5">
+          <div className="flex items-center gap-3">
+            <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
+              Setting
+            </h1>
+            <button
+              type="button"
+              onClick={onBackToHome}
+              aria-label="Back to Home"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs border border-neutral-200/90 text-neutral-800 hover:bg-neutral-50 active:scale-95 transition-transform"
+            >
+              <ChevronLeft className="h-6 w-6 stroke-[2.3] -ml-0.5" />
+            </button>
+          </div>
           <PWAInstallButton variant="compact" />
         </div>
-      </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-4 pb-24">
-        <div className="px-1 pt-1">
-          <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
-            Setting
-          </h1>
+        {/* Dropdown Selection for Different Setting Functions */}
+        <div className="mt-3.5 px-0.5">
+          <label htmlFor="setting-function-select" className="sr-only">
+            Select Setting Function
+          </label>
+          <div className="relative">
+            <select
+              id="setting-function-select"
+              value={activeTab}
+              onChange={(e) => setActiveTab(e.target.value as SettingTab)}
+              className="w-full appearance-none rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-11 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-[#D99B00] focus:ring-2 focus:ring-amber-200 focus:outline-none transition-all cursor-pointer"
+            >
+              <option value="lock-screen">Lock Screen</option>
+              <option value="note">Note</option>
+              <option value="calculator">Calculator</option>
+              <option value="search">Search</option>
+              <option value="main-page">Main Page</option>
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-neutral-500">
+              <ChevronDown className="h-5 w-5 stroke-[2.2]" />
+            </div>
+          </div>
         </div>
-
-        {/* Horizontal Page Setting Tab Bar */}
-        <nav
-          aria-label="Page settings tabs"
-          className="mt-3 flex items-center gap-1 rounded-xl bg-[#E3E3EA]/90 p-1 overflow-x-auto"
-        >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 min-w-fit whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-semibold transition-all ${
-                  isActive
-                    ? 'bg-white text-neutral-900 shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
 
         {/* TAB 1: MAIN PAGE */}
         {activeTab === 'main-page' && (
@@ -749,9 +746,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-3 sm:gap-8">
+              <div className="flex flex-col md:flex-row items-center justify-center gap-5 sm:gap-8">
                 {/* App Mapping Preview (tap any zone to select it individually) */}
-                <div className="w-[156px] sm:w-[220px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-md">
+                <div className="w-[180px] sm:w-[250px] md:w-[280px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-black/10">
                   <div className="relative aspect-[471/1024] w-full overflow-hidden">
                     <img
                       src={screenshotUrl}
@@ -778,12 +775,12 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             onClick={() => setSelectedZoneId(hotspot.id)}
                             title={`Select ${hotspot.label}`}
                             style={style}
-                            className={`absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[9px] font-bold leading-none text-white transition ${
+                            className={`absolute flex items-center justify-center rounded-lg border text-[8px] sm:text-[10px] font-bold leading-none text-white transition ${
                               isSelected
-                                ? 'z-20 border-emerald-300 bg-emerald-500/50 ring-2 ring-white shadow-md'
+                                ? 'z-20 border-emerald-300 bg-emerald-500/55 ring-2 ring-white shadow-lg'
                                 : isSpecial
-                                  ? `border-amber-400 bg-amber-500/35 ${isDimmed ? 'opacity-45' : ''}`
-                                  : `border-sky-400 bg-sky-500/30 ${isDimmed ? 'opacity-45' : ''}`
+                                  ? `border-amber-400 bg-amber-500/40 ${isDimmed ? 'opacity-40' : ''}`
+                                  : `border-sky-400 bg-sky-500/35 ${isDimmed ? 'opacity-40' : ''}`
                             }`}
                           >
                             <span className="rounded bg-black/75 px-1 py-0.5 text-center truncate max-w-full">
@@ -807,34 +804,49 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </div>
                 </div>
 
-                {/* Singular Direction Pad right beside the App Mapping */}
-                <div className="flex flex-col items-center gap-2 select-none">
-                  <div className="text-center">
-                    <div
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                {/* Expanded Direction Pad with + and - sizing toggles */}
+                <div className="flex flex-col items-center gap-3 select-none w-full max-w-[280px]">
+                  {/* Expanded Mode Toggling buttons */}
+                  <div className="flex w-full items-center justify-center gap-2 rounded-2xl bg-neutral-100 p-1.5 shadow-inner">
+                    <button
+                      type="button"
+                      onClick={() => setPadMode('move')}
+                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
                         padMode === 'move'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-sky-100 text-sky-800'
+                          ? 'bg-amber-500 text-white shadow-sm'
+                          : 'text-neutral-600 hover:text-neutral-900'
                       }`}
                     >
-                      {padMode === 'move' ? (
-                        <Move className="h-3 w-3" />
-                      ) : (
-                        <Maximize2 className="h-3 w-3" />
-                      )}
-                      <span>{padMode === 'move' ? 'Move Mode' : 'Size Mode'}</span>
-                    </div>
-                    <p className="mt-1 max-w-[144px] truncate text-[11px] font-medium text-neutral-600">
-                      {selectedHotspot ? selectedHotspot.label : 'All Zones'}
+                      <Move className="h-4 w-4" />
+                      <span>Move</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPadMode('size')}
+                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
+                        padMode === 'size'
+                          ? 'bg-sky-600 text-white shadow-sm'
+                          : 'text-neutral-600 hover:text-neutral-900'
+                      }`}
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                      <span>Size (+ / -)</span>
+                    </button>
+                  </div>
+
+                  {/* Active Zone Label */}
+                  <div className="text-center">
+                    <p className="max-w-[220px] truncate text-xs font-semibold text-neutral-700">
+                      Target: {selectedHotspot ? selectedHotspot.label : 'All Zones'}
                     </p>
                   </div>
 
-                  {/* 3x3 D-Pad */}
-                  <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-neutral-100 p-2 shadow-inner">
+                  {/* Expanded 3x3 D-Pad with Arrows in Move Mode and + / - in Size Mode */}
+                  <div className="grid grid-cols-3 gap-2 rounded-3xl bg-neutral-100 p-3 shadow-inner">
                     <div />
                     <button
                       type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones up' : 'Increase height'}
+                      aria-label={padMode === 'move' ? 'Move tap zones up' : 'Increase height (+)'}
                       onPointerDown={() => startPadHold('up')}
                       onPointerUp={stopPadHold}
                       onPointerLeave={stopPadHold}
@@ -846,15 +858,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         }
                         stepCalibration('up');
                       }}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-neutral-800 shadow-xs active:scale-95 active:bg-neutral-200 transition"
+                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
                     >
-                      <ArrowUp className="h-5 w-5" />
+                      {padMode === 'size' ? (
+                        <Plus className="h-7 w-7 stroke-[2.6] text-sky-700" />
+                      ) : (
+                        <ArrowUp className="h-6 w-6 stroke-[2.3]" />
+                      )}
                     </button>
                     <div />
 
                     <button
                       type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones left' : 'Decrease width'}
+                      aria-label={padMode === 'move' ? 'Move tap zones left' : 'Decrease width (-)'}
                       onPointerDown={() => startPadHold('left')}
                       onPointerUp={stopPadHold}
                       onPointerLeave={stopPadHold}
@@ -866,9 +882,13 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         }
                         stepCalibration('left');
                       }}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-neutral-800 shadow-xs active:scale-95 active:bg-neutral-200 transition"
+                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
                     >
-                      <ArrowLeft className="h-5 w-5" />
+                      {padMode === 'size' ? (
+                        <Minus className="h-7 w-7 stroke-[2.6] text-sky-700" />
+                      ) : (
+                        <ArrowLeft className="h-6 w-6 stroke-[2.3]" />
+                      )}
                     </button>
 
                     <button
@@ -877,7 +897,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       onClick={() =>
                         setPadMode((m) => (m === 'move' ? 'size' : 'move'))
                       }
-                      className={`flex h-11 w-11 flex-col items-center justify-center rounded-xl font-bold text-[10px] shadow-xs active:scale-95 transition ${
+                      className={`flex h-14 w-14 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-2xl font-bold shadow-sm active:scale-95 transition ${
                         padMode === 'move'
                           ? 'bg-amber-500 text-white'
                           : 'bg-sky-600 text-white'
@@ -885,20 +905,20 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     >
                       {padMode === 'move' ? (
                         <>
-                          <Move className="h-4 w-4" />
-                          <span className="mt-0.5 leading-none">MOVE</span>
+                          <Move className="h-5 w-5" />
+                          <span className="mt-1 text-[11px] font-extrabold leading-none">MOVE</span>
                         </>
                       ) : (
                         <>
-                          <Maximize2 className="h-4 w-4" />
-                          <span className="mt-0.5 leading-none">SIZE</span>
+                          <Maximize2 className="h-5 w-5" />
+                          <span className="mt-1 text-[11px] font-extrabold leading-none">SIZE</span>
                         </>
                       )}
                     </button>
 
                     <button
                       type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones right' : 'Increase width'}
+                      aria-label={padMode === 'move' ? 'Move tap zones right' : 'Increase width (+)'}
                       onPointerDown={() => startPadHold('right')}
                       onPointerUp={stopPadHold}
                       onPointerLeave={stopPadHold}
@@ -910,15 +930,19 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         }
                         stepCalibration('right');
                       }}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-neutral-800 shadow-xs active:scale-95 active:bg-neutral-200 transition"
+                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
                     >
-                      <ArrowRight className="h-5 w-5" />
+                      {padMode === 'size' ? (
+                        <Plus className="h-7 w-7 stroke-[2.6] text-sky-700" />
+                      ) : (
+                        <ArrowRight className="h-6 w-6 stroke-[2.3]" />
+                      )}
                     </button>
 
                     <div />
                     <button
                       type="button"
-                      aria-label={padMode === 'move' ? 'Move tap zones down' : 'Decrease height'}
+                      aria-label={padMode === 'move' ? 'Move tap zones down' : 'Decrease height (-)'}
                       onPointerDown={() => startPadHold('down')}
                       onPointerUp={stopPadHold}
                       onPointerLeave={stopPadHold}
@@ -930,17 +954,21 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         }
                         stepCalibration('down');
                       }}
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-neutral-800 shadow-xs active:scale-95 active:bg-neutral-200 transition"
+                      className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white text-neutral-800 shadow-sm active:scale-95 active:bg-neutral-200 transition"
                     >
-                      <ArrowDown className="h-5 w-5" />
+                      {padMode === 'size' ? (
+                        <Minus className="h-7 w-7 stroke-[2.6] text-sky-700" />
+                      ) : (
+                        <ArrowDown className="h-6 w-6 stroke-[2.3]" />
+                      )}
                     </button>
                     <div />
                   </div>
 
-                  <p className="max-w-[146px] text-center text-[11px] leading-tight text-neutral-500">
+                  <p className="max-w-[220px] text-center text-xs leading-relaxed text-neutral-500">
                     {padMode === 'move'
-                      ? 'Tap preview zone to isolate. Center toggles Resize.'
-                      : 'Up/Right = larger. Down/Left = smaller.'}
+                      ? 'Arrows shift position. Center toggles sizing (+ / -).'
+                      : '+ increases size, - decreases size. Center toggles move.'}
                   </p>
 
                   {(() => {
@@ -1330,13 +1358,13 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </div>
 
               <div className="divide-y divide-neutral-100">
-                {/* Always-On Silent Notification & 9-Dot Return Icon */}
+                {/* Always-On Silent Notification & Return Icon */}
                 <div className="py-3">
                   <p className="text-sm font-medium text-neutral-900">
-                    Silent Notification &amp; 9-Dot Return Icon
+                    Silent Notification &amp; Return Icon
                   </p>
                   <p className="mt-0.5 text-xs text-neutral-500">
-                    Silent notifications are always sent to Lock Screen when &ldquo;=&rdquo; is pressed. Pressing the 9-dot icon on the top right returns to the Main Page.
+                    Silent notifications are always sent to Lock Screen when &ldquo;=&rdquo; is pressed. Pressing the icon on the top right returns to the Main Page.
                   </p>
                 </div>
 
@@ -1490,7 +1518,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       Lock Screen Settings
                     </h2>
                     <p className="text-xs text-neutral-500">
-                      Unlocking directs to Main Page · 3x tap Emergency for Setting
+                      Unlocking directs to Main Page · Double tap Emergency to unlock
                     </p>
                   </div>
                 </div>

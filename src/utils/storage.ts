@@ -107,30 +107,34 @@ export function loadHotspots(): HomeHotspot[] {
         missing.length > 0 ? [...parsed, ...missing] : parsed;
       if (missing.length > 0) changed = true;
 
-      // Migrate legacy untouched row-3 digits (google=1, camera=2, music=3 -> 7, 8, 9)
+      // Ensure google hotspot is mapped to search on row 4 col 1
       const g = result.find((h) => h.id === 'google');
-      const c = result.find((h) => h.id === 'camera');
-      const m = result.find((h) => h.id === 'music');
-      if (
-        g?.action.type === 'digit' &&
-        g.action.digit === '1' &&
-        c?.action.type === 'digit' &&
-        c.action.digit === '2' &&
-        m?.action.type === 'digit' &&
-        m.action.digit === '3'
-      ) {
+      if (g && (g.action.type !== 'search' || g.leftPct > 10)) {
         result = result.map((h) => {
           if (h.id === 'google') {
-            return {...h, label: 'Google (7)', action: {type: 'digit', digit: '7'}};
-          }
-          if (h.id === 'camera') {
-            return {...h, label: 'Camera (8)', action: {type: 'digit', digit: '8'}};
-          }
-          if (h.id === 'music') {
-            return {...h, label: 'Music (9)', action: {type: 'digit', digit: '9'}};
+            return {
+              ...h,
+              label: 'Google (Search)',
+              leftPct: 2.5,
+              topPct: 42.5,
+              widthPct: 23.5,
+              heightPct: 11.0,
+              action: {type: 'search'},
+            };
           }
           return h;
         });
+        changed = true;
+      }
+
+      // If app-store or files are missing, sync from HOME_HOTSPOTS
+      const hasAppStore = result.some((h) => h.id === 'app-store');
+      const hasFiles = result.some((h) => h.id === 'files');
+      if (!hasAppStore || !hasFiles) {
+        const missingDefs = HOME_HOTSPOTS.filter(
+          (dh) => !result.some((rh) => rh.id === dh.id),
+        );
+        result = [...result, ...missingDefs];
         changed = true;
       }
 
@@ -378,14 +382,24 @@ export async function loadHomeScreenshot(): Promise<string> {
       req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : undefined);
       req.onerror = () => reject(req.error);
     });
-    if (result) return result;
+    if (result) {
+      if (result.includes('image_4993b619.png')) {
+        return DEFAULT_SCREENSHOT_PATH;
+      }
+      return result;
+    }
   } catch {
     // Try localStorage fallback
   }
 
   try {
     const fallback = localStorage.getItem(SCREENSHOT_FALLBACK_KEY);
-    if (fallback) return fallback;
+    if (fallback) {
+      if (fallback.includes('image_4993b619.png')) {
+        return DEFAULT_SCREENSHOT_PATH;
+      }
+      return fallback;
+    }
   } catch {
     // Ignore
   }

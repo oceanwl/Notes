@@ -273,10 +273,10 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
       state.count = 1;
     }
     state.lastTime = now;
-    if (state.count >= 3) {
+    if (state.count >= 2) {
       state.count = 0;
       state.lastTime = 0;
-      onEnterAdmin();
+      onUnlockToMain();
     }
   };
 
