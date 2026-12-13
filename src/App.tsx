@@ -411,6 +411,7 @@ export default function App() {
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
+          recordedPasscode={lockScreenSettings.recordedCode}
           isBackground={mode !== 'home'}
           isFadingOut={homeFadingOut}
           onEnterAdmin={() => transitionToMode('admin')}

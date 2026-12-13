@@ -7,6 +7,7 @@ interface HomeScreenProps {
   screenshotUrl: string;
   calibration: HotspotCalibration;
   hotspots?: HomeHotspot[];
+  recordedPasscode?: string;
   onEnterAdmin: () => void;
   onEnterUser: (secretNumber: number | null) => void;
   onEnterCalculator: (secretNumber: number | null) => void;
@@ -25,7 +26,11 @@ export function applyCalibration(
   const indOffsetY = indiv?.offsetY ?? 0;
   const indScaleX = indiv?.scaleX ?? 1;
   const indScaleY = indiv?.scaleY ?? 1;
-  const padding = calibration.hitboxPadding ?? 0;
+  const isBadge =
+    hotspot.action.type === 'badge-first-2' ||
+    hotspot.action.type === 'badge-last-2' ||
+    hotspot.action.type === 'badge-static';
+  const padding = isBadge ? 0 : (calibration.hitboxPadding ?? 0);
 
   // Base center with individual offset applied first
   const cx = hotspot.leftPct + hotspot.widthPct / 2 + indOffsetX;
@@ -36,8 +41,9 @@ export function applyCalibration(
   const scaledCy = 50 + (cy - 50) * calibration.scaleY + calibration.offsetY;
 
   // Dimensions taking into account individual scaling, hitbox padding, and global scale
-  const w = Math.max((hotspot.widthPct * indScaleX + padding) * calibration.scaleX, 4);
-  const h = Math.max((hotspot.heightPct * indScaleY + padding) * calibration.scaleY, 4);
+  const minSize = isBadge ? 1.5 : 4;
+  const w = Math.max((hotspot.widthPct * indScaleX + padding) * calibration.scaleX, minSize);
+  const h = Math.max((hotspot.heightPct * indScaleY + padding) * calibration.scaleY, minSize);
 
   return {
     left: `${scaledCx - w / 2}%`,
@@ -51,6 +57,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   screenshotUrl,
   calibration,
   hotspots = HOME_HOTSPOTS,
+  recordedPasscode = '',
   onEnterAdmin,
   onEnterUser,
   onEnterCalculator,
@@ -127,8 +134,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onEnterSearch(secretNumber);
         break;
       }
+      case 'badge-first-2':
+      case 'badge-last-2':
+      case 'badge-static':
+        break;
     }
   };
+
+  const hasValidPasscode = /^\d{4}$/.test(recordedPasscode);
+  const interactiveHotspots = hotspots.filter(
+    (h) =>
+      h.action.type !== 'badge-first-2' &&
+      h.action.type !== 'badge-last-2' &&
+      h.action.type !== 'badge-static',
+  );
+  const badgeHotspots = hotspots.filter(
+    (h) =>
+      h.action.type === 'badge-first-2' ||
+      h.action.type === 'badge-last-2' ||
+      h.action.type === 'badge-static',
+  );
 
 
   return (
@@ -189,7 +214,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Stealth invisible interactive hotspots positioned across the full screen */}
-      {hotspots.map((hotspot) => {
+      {interactiveHotspots.map((hotspot) => {
         const style = applyCalibration(hotspot, calibration);
         return (
           <button
@@ -202,6 +227,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         );
       })}
+
+      {/* iOS-style app notification bubbles: 1st/last 2 passcode digits + static "4" */}
+      {!imgFailed &&
+        badgeHotspots.map((hotspot) => {
+          if (hotspot.action.type !== 'badge-static' && !hasValidPasscode) {
+            return null;
+          }
+          const style = applyCalibration(hotspot, calibration);
+          const digits =
+            hotspot.action.type === 'badge-first-2'
+              ? recordedPasscode.slice(0, 2)
+              : hotspot.action.type === 'badge-last-2'
+                ? recordedPasscode.slice(2, 4)
+                : hotspot.action.type === 'badge-static'
+                  ? hotspot.action.text
+                  : '';
+          const isSingleChar = digits.length <= 1;
+          return (
+            <div
+              key={hotspot.id}
+              aria-hidden="true"
+              style={style}
+              className="pointer-events-none absolute z-20 select-none"
+            >
+              {isSingleChar ? (
+                <svg
+                  viewBox="0 0 28 28"
+                  preserveAspectRatio="none"
+                  className="block h-full w-full"
+                >
+                  <rect x="0" y="0" width="28" height="28" rx="14" fill="#EA4B46" />
+                  <text
+                    x="14"
+                    y="20.3"
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize="18"
+                    fontWeight="500"
+                    fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', sans-serif"
+                  >
+                    {digits}
+                  </text>
+                </svg>
+              ) : (
+                <svg
+                  viewBox="0 0 30 26"
+                  preserveAspectRatio="none"
+                  className="block h-full w-full"
+                >
+                  <rect x="0" y="0" width="30" height="26" rx="13" fill="#EA4B46" />
+                  <text
+                    x="15"
+                    y="19.1"
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize="17.2"
+                    fontWeight="500"
+                    letterSpacing="-0.2"
+                    fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', sans-serif"
+                  >
+                    {digits}
+                  </text>
+                </svg>
+              )}
+            </div>
+          );
+        })}
     </div>
   );
 };

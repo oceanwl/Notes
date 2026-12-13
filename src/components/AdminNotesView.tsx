@@ -110,11 +110,15 @@ function formatActionShort(action: HotspotAction): string {
   if (action.type === 'calculator') return 'Calc';
   if (action.type === 'lock-screen') return 'Lock';
   if (action.type === 'search') return 'Search';
+  if (action.type === 'badge-first-2') return '1st 2';
+  if (action.type === 'badge-last-2') return 'Last 2';
+  if (action.type === 'badge-static') return action.text;
   return 'AC';
 }
 
 function serializeAction(action: HotspotAction): string {
   if (action.type === 'digit') return `digit:${action.digit}`;
+  if (action.type === 'badge-static') return `badge-static:${action.text}`;
   return action.type;
 }
 
@@ -122,11 +126,16 @@ function parseActionValue(val: string): HotspotAction {
   if (val.startsWith('digit:')) {
     return {type: 'digit', digit: val.slice(6)};
   }
+  if (val.startsWith('badge-static:')) {
+    return {type: 'badge-static', text: val.slice(13) || '4'};
+  }
   if (val === 'admin') return {type: 'admin'};
   if (val === 'user') return {type: 'user'};
   if (val === 'calculator') return {type: 'calculator'};
   if (val === 'lock-screen') return {type: 'lock-screen'};
   if (val === 'search') return {type: 'search'};
+  if (val === 'badge-first-2') return {type: 'badge-first-2'};
+  if (val === 'badge-last-2') return {type: 'badge-last-2'};
   return {type: 'clear'};
 }
 
@@ -838,6 +847,99 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       const isSelected = selectedZoneId === hotspot.id;
                       const isDimmed =
                         selectedZoneId !== 'all' && !isSelected;
+                      const isBadge =
+                        hotspot.action.type === 'badge-first-2' ||
+                        hotspot.action.type === 'badge-last-2' ||
+                        hotspot.action.type === 'badge-static';
+
+                      if (isBadge) {
+                        const hasCode = /^\d{4}$/.test(
+                          lockScreenSettings.recordedCode || '',
+                        );
+                        const badgeDigits =
+                          hotspot.action.type === 'badge-first-2'
+                            ? hasCode
+                              ? lockScreenSettings.recordedCode.slice(0, 2)
+                              : '12'
+                            : hotspot.action.type === 'badge-last-2'
+                              ? hasCode
+                                ? lockScreenSettings.recordedCode.slice(2, 4)
+                                : '34'
+                              : hotspot.action.type === 'badge-static'
+                                ? hotspot.action.text
+                                : '';
+                        const isSingleChar = badgeDigits.length <= 1;
+                        return (
+                          <button
+                            key={hotspot.id}
+                            type="button"
+                            onClick={() => setSelectedZoneId(hotspot.id)}
+                            title={`Select ${hotspot.label}`}
+                            style={style}
+                            className={`absolute flex items-center justify-center rounded-full text-white transition ${
+                              isSelected
+                                ? 'z-30 ring-2 ring-emerald-300 shadow-lg'
+                                : `z-25 ring-1 ring-white/80 ${isDimmed ? 'opacity-40' : ''}`
+                            }`}
+                          >
+                            {isSingleChar ? (
+                              <svg
+                                viewBox="0 0 28 28"
+                                preserveAspectRatio="none"
+                                className="block h-full w-full pointer-events-none"
+                              >
+                                <rect
+                                  x="0"
+                                  y="0"
+                                  width="28"
+                                  height="28"
+                                  rx="14"
+                                  fill="#EA4B46"
+                                />
+                                <text
+                                  x="14"
+                                  y="20.3"
+                                  textAnchor="middle"
+                                  fill="#FFFFFF"
+                                  fontSize="18"
+                                  fontWeight="500"
+                                  fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', sans-serif"
+                                >
+                                  {badgeDigits}
+                                </text>
+                              </svg>
+                            ) : (
+                              <svg
+                                viewBox="0 0 30 26"
+                                preserveAspectRatio="none"
+                                className="block h-full w-full pointer-events-none"
+                              >
+                                <rect
+                                  x="0"
+                                  y="0"
+                                  width="30"
+                                  height="26"
+                                  rx="13"
+                                  fill="#EA4B46"
+                                />
+                                <text
+                                  x="15"
+                                  y="19.1"
+                                  textAnchor="middle"
+                                  fill="#FFFFFF"
+                                  fontSize="17.2"
+                                  fontWeight="500"
+                                  letterSpacing="-0.2"
+                                  fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', sans-serif"
+                                >
+                                  {badgeDigits}
+                                </text>
+                              </svg>
+                            )}
+                          </button>
+                        );
+                      }
+
                       const isSpecial =
                         hotspot.action.type === 'admin' ||
                         hotspot.action.type === 'user' ||
@@ -1116,6 +1218,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="search">Search / Safari (User)</option>
                       <option value="admin">Setting</option>
                       <option value="clear">Clear (AC)</option>
+                      <option value="badge-first-2">Notif Bubble 1 (1st 2)</option>
+                      <option value="badge-last-2">Notif Bubble 2 (Last 2)</option>
+                      <option value="badge-static:4">Notif Bubble 3 (4)</option>
                     </select>
                   </div>
 

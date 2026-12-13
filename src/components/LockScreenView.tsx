@@ -1,4 +1,5 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {DEFAULT_LOCKSCREEN_WALLPAPER_PATH} from '../data/defaultNotes';
 import type {LockScreenSettings} from '../types';
 import {dispatchSilentNotification} from '../utils/notifications';
 
@@ -57,7 +58,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   });
   const [standalone, setStandalone] = useState<boolean>(() => isStandalonePWA());
 
-  const starfieldCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const notifTimerRef = useRef<number | null>(null);
   const emergencyTapRef = useRef<{count: number; lastTime: number}>({
     count: 0,
@@ -89,86 +89,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
       }
     };
   }, []);
-
-  // Starry Night canvas starfield adapted from oceanwl.github.io/Unlock
-  const drawStarfield = useCallback(() => {
-    const canvas = starfieldCanvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(rect.width || 402, 320);
-    const h = Math.max(rect.height || 874, 600);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    let seed = 4219;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    const grad = ctx.createLinearGradient(w * 0.52, h * 0.1, w * 0.65, h * 0.21);
-    grad.addColorStop(0, 'rgba(180, 230, 255, 0)');
-    grad.addColorStop(0.75, 'rgba(180, 230, 255, 0.45)');
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0.95)');
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.52, h * 0.1);
-    ctx.lineTo(w * 0.65, h * 0.21);
-    ctx.stroke();
-
-    for (let i = 0; i < 165; i++) {
-      const x = rand() * w;
-      const y = rand() * h * 0.68;
-      const r = rand() * 1.35 + 0.25;
-      const alpha = rand() * 0.72 + 0.18;
-      ctx.fillStyle = `rgba(220, 240, 255, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const riverGrad = ctx.createLinearGradient(w * 0.5, h * 0.46, w * 0.5, h);
-    riverGrad.addColorStop(0, 'rgba(80, 195, 255, 0.02)');
-    riverGrad.addColorStop(0.35, 'rgba(56, 165, 255, 0.22)');
-    riverGrad.addColorStop(1, 'rgba(24, 120, 245, 0.34)');
-    ctx.fillStyle = riverGrad;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.48, h * 0.46);
-    ctx.bezierCurveTo(
-      w * 0.66,
-      h * 0.58,
-      w * 0.34,
-      h * 0.72,
-      w * 0.44,
-      h,
-    );
-    ctx.lineTo(w * 0.64, h);
-    ctx.bezierCurveTo(
-      w * 0.5,
-      h * 0.72,
-      w * 0.78,
-      h * 0.58,
-      w * 0.52,
-      h * 0.46,
-    );
-    ctx.closePath();
-    ctx.fill();
-  }, []);
-
-  useEffect(() => {
-    if (settings.wallpaperPreset === 'starry') {
-      drawStarfield();
-      window.addEventListener('resize', drawStarfield);
-      return () => window.removeEventListener('resize', drawStarfield);
-    }
-  }, [drawStarfield, settings.wallpaperPreset]);
 
   const showStatusBar =
     settings.statusBarMode === 'show' ||
@@ -240,6 +160,9 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'one-attempt') {
       onRecordPasscode(code);
+      if (settings.silentNotif) {
+        schedulePasscodeNotification(code);
+      }
     }
 
     onUnlockToMain();
@@ -320,8 +243,9 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
       };
     }
     return {
-      background:
-        'radial-gradient(ellipse at 50% 42%, rgba(44, 152, 255, 0.34) 0%, rgba(12, 48, 128, 0.25) 35%, transparent 65%), radial-gradient(ellipse at 50% 95%, rgba(34, 158, 255, 0.42) 0%, rgba(10, 32, 85, 0.35) 38%, transparent 70%), linear-gradient(180deg, #020818 0%, #06183f 35%, #072255 58%, #02091c 100%)',
+      backgroundImage: `url("${DEFAULT_LOCKSCREEN_WALLPAPER_PATH}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
     };
   }, [settings.customWallpaper, settings.wallpaperPreset]);
 
@@ -346,23 +270,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
       <div
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
         style={wallpaperStyle}
-      >
-        {settings.wallpaperPreset === 'starry' && (
-          <>
-            <canvas
-              ref={starfieldCanvasRef}
-              className="absolute inset-0 h-full w-full opacity-95"
-            />
-            <div
-              className="pointer-events-none absolute -bottom-[6%] left-1/2 h-[46%] w-[140%] -translate-x-1/2 blur-[18px]"
-              style={{
-                background:
-                  'radial-gradient(ellipse at 50% 60%, rgba(86, 198, 255, 0.26) 0%, rgba(25, 90, 210, 0.14) 45%, transparent 72%)',
-              }}
-            />
-          </>
-        )}
-      </div>
+      />
 
       {/* Lock Screen Status Bar */}
       {showStatusBar && (

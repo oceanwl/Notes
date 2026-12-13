@@ -6,6 +6,7 @@ import {
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
   type CalculatorSettings,
+  type CalendarClockOverride,
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
@@ -83,6 +84,11 @@ const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
 const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
+const BADGE_SIZE_MIGRATED_KEY = 'notes_pwa_badge_size_v2';
+const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v5';
+const CALIBRATION_RESET_KEY = 'notes_pwa_calibration_reset_v4';
+const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v5';
+const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -119,10 +125,10 @@ export function loadHotspots(): HomeHotspot[] {
             return {
               ...h,
               label: 'Google (Search)',
-              leftPct: 2.5,
-              topPct: 42.5,
-              widthPct: 23.5,
-              heightPct: 11.0,
+              leftPct: 7.57,
+              topPct: 44.72,
+              widthPct: 16.08,
+              heightPct: 7.4,
               action: {type: 'search'},
             };
           }
@@ -142,12 +148,38 @@ export function loadHotspots(): HomeHotspot[] {
         changed = true;
       }
 
-      // Ensure removed targets (reddit, dock-safari) are pruned from saved storage
-      if (result.some((h) => h.id === 'reddit' || h.id === 'dock-safari')) {
+      // Ensure removed targets (reddit, dock-safari, music) are pruned from saved storage
+      if (
+        result.some(
+          (h) =>
+            h.id === 'reddit' || h.id === 'dock-safari' || h.id === 'music',
+        )
+      ) {
         result = result.filter(
-          (h) => h.id !== 'reddit' && h.id !== 'dock-safari',
+          (h) =>
+            h.id !== 'reddit' && h.id !== 'dock-safari' && h.id !== 'music',
         );
         changed = true;
+      }
+
+      // Sync all app icons and notification bubbles to the accurate image_fa082bbb.png default layout
+      if (!localStorage.getItem(HOTSPOTS_GRID_MIGRATED_KEY)) {
+        localStorage.setItem(HOTSPOTS_GRID_MIGRATED_KEY, '1');
+        localStorage.setItem(BADGE_SIZE_MIGRATED_KEY, '1');
+        result = result.map((h) => {
+          const def = HOME_HOTSPOTS.find((d) => d.id === h.id);
+          if (def) {
+            changed = true;
+            return {
+              ...h,
+              leftPct: def.leftPct,
+              topPct: def.topPct,
+              widthPct: def.widthPct,
+              heightPct: def.heightPct,
+            };
+          }
+          return h;
+        });
       }
 
       if (changed) {
@@ -270,6 +302,42 @@ export function saveSearchLog(items: SearchLogItem[]): void {
   }
 }
 
+export function loadCalendarClockOverride(): CalendarClockOverride | null {
+  try {
+    const raw = localStorage.getItem(CALENDAR_CLOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.day === 'number' &&
+      typeof parsed.month === 'number' &&
+      parsed.month >= 1 &&
+      parsed.month <= 12 &&
+      parsed.day >= 1 &&
+      parsed.day <= 31
+    ) {
+      return {day: parsed.day, month: parsed.month};
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+export function saveCalendarClockOverride(
+  override: CalendarClockOverride | null,
+): void {
+  try {
+    if (override) {
+      localStorage.setItem(CALENDAR_CLOCK_KEY, JSON.stringify(override));
+    } else {
+      localStorage.removeItem(CALENDAR_CLOCK_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 
 
 const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
@@ -310,20 +378,42 @@ export function saveNotes(notes: NoteItem[]): void {
 
 export function loadCalibration(): HotspotCalibration {
   try {
+    if (!localStorage.getItem(CALIBRATION_RESET_KEY)) {
+      localStorage.setItem(CALIBRATION_RESET_KEY, '1');
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      saveCalibration(DEFAULT_CALIBRATION);
+      return DEFAULT_CALIBRATION;
+    }
     const raw = localStorage.getItem(CALIBRATION_KEY);
-    if (!raw) return DEFAULT_CALIBRATION;
+    if (!raw) {
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      return DEFAULT_CALIBRATION;
+    }
     const parsed = JSON.parse(raw);
-    return {
+    const individual =
+      typeof parsed.individual === 'object' && parsed.individual !== null
+        ? {...parsed.individual}
+        : {};
+    let migratedBadges = false;
+    if (!localStorage.getItem(BADGE_POS_MIGRATED_KEY)) {
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      delete individual['notif-bubble-1'];
+      delete individual['notif-bubble-2'];
+      delete individual['notif-bubble-3'];
+      migratedBadges = true;
+    }
+    const result: HotspotCalibration = {
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
       scaleX: typeof parsed.scaleX === 'number' ? parsed.scaleX : 1,
       scaleY: typeof parsed.scaleY === 'number' ? parsed.scaleY : 1,
       hitboxPadding: typeof parsed.hitboxPadding === 'number' ? parsed.hitboxPadding : 0,
-      individual:
-        typeof parsed.individual === 'object' && parsed.individual !== null
-          ? parsed.individual
-          : {},
+      individual,
     };
+    if (migratedBadges) {
+      saveCalibration(result);
+    }
+    return result;
   } catch {
     return DEFAULT_CALIBRATION;
   }
@@ -408,7 +498,9 @@ export async function loadHomeScreenshot(): Promise<string> {
     if (result) {
       if (
         result.includes('image_4993b619.png') ||
-        result.includes('image_1e170f53.png')
+        result.includes('image_1e170f53.png') ||
+        result.includes('image_c8059523.png') ||
+        result.includes('image_fa082bbb.png')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -423,7 +515,9 @@ export async function loadHomeScreenshot(): Promise<string> {
     if (fallback) {
       if (
         fallback.includes('image_4993b619.png') ||
-        fallback.includes('image_1e170f53.png')
+        fallback.includes('image_1e170f53.png') ||
+        fallback.includes('image_c8059523.png') ||
+        fallback.includes('image_fa082bbb.png')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
