@@ -11,6 +11,7 @@ import type {HomeHotspot} from './data/hotspots';
 import type {
   AppMode,
   CalculatorSettings,
+  CalendarClockOverride,
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
@@ -20,6 +21,7 @@ import type {
 } from './types';
 import {resolveNoteForUserMode} from './utils/listEngine';
 import {
+  loadCalendarClockOverride,
   loadCalibration,
   loadCalculatorSettings,
   loadFolderTitle,
@@ -31,6 +33,7 @@ import {
   loadSearchSettings,
   loadTimestampHeaderText,
   resetHomeScreenshot,
+  saveCalendarClockOverride,
   saveCalibration,
   saveCalculatorSettings,
   saveFolderTitle,
@@ -79,6 +82,8 @@ export default function App() {
   const [userResolvedNotes, setUserResolvedNotes] = useState<
     ResolvedNoteView[]
   >([]);
+  const [calendarClockOverride, setCalendarClockOverride] =
+    useState<CalendarClockOverride | null>(() => loadCalendarClockOverride());
 
   const [lockedRotationDeg, setLockedRotationDeg] = useState<number | null>(null);
 
@@ -318,6 +323,11 @@ export default function App() {
     saveLockScreenSettings(updated);
   };
 
+  const handleDetectDdMm = (detected: CalendarClockOverride) => {
+    setCalendarClockOverride(detected);
+    saveCalendarClockOverride(detected);
+  };
+
   const handleCreateNote = (): string => {
     const id = `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newNote: NoteItem = {
@@ -411,6 +421,7 @@ export default function App() {
           screenshotUrl={screenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
+          calendarClockOverride={calendarClockOverride}
           isBackground={mode !== 'home'}
           isFadingOut={homeFadingOut}
           onEnterAdmin={() => transitionToMode('admin')}
@@ -443,6 +454,7 @@ export default function App() {
           secretNumber={activeSecretNumber}
           settings={calculatorSettings}
           onUpdateSettings={handleUpdateCalculatorSettings}
+          onDetectDdMm={handleDetectDdMm}
           isExiting={exitingMode === 'calculator'}
           skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}
@@ -455,6 +467,7 @@ export default function App() {
           secretNumber={activeSecretNumber}
           settings={lockScreenSettings}
           onRecordPasscode={handleRecordPasscode}
+          onDetectDdMm={handleDetectDdMm}
           isExiting={exitingMode === 'lock-screen'}
           onUnlockToMain={() => transitionToMode('home')}
           onEnterAdmin={() => transitionToMode('admin')}
@@ -469,6 +482,7 @@ export default function App() {
           searchLog={searchLog}
           onAddLog={handleAddSearchLog}
           onClearLog={handleClearSearchLog}
+          onDetectDdMm={handleDetectDdMm}
           isExiting={exitingMode === 'search'}
           skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}

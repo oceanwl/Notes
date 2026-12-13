@@ -1,18 +1,20 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {LockScreenSettings} from '../types';
+import type {CalendarClockOverride, LockScreenSettings} from '../types';
+import {parseDdMmFourDigits} from '../utils/dateFormatDetector';
 import {dispatchSilentNotification} from '../utils/notifications';
 
 interface LockScreenViewProps {
   secretNumber: number | null;
   settings: LockScreenSettings;
   onRecordPasscode: (code: string) => void;
+  onDetectDdMm?: (val: CalendarClockOverride) => void;
   onUnlockToMain: () => void;
   onEnterAdmin: () => void;
   isExiting?: boolean;
 }
 
 const PIN_LENGTH = 4;
-const TRIPLE_TAP_INTERVAL_MS = 450;
+const DOUBLE_TAP_INTERVAL_MS = 600;
 
 const KEYPAD_KEYS: {digit: string; letters?: string; isZero?: boolean}[] = [
   {digit: '1', letters: '\u00A0'},
@@ -40,6 +42,7 @@ function isStandalonePWA(): boolean {
 export const LockScreenView: React.FC<LockScreenViewProps> = ({
   settings,
   onRecordPasscode,
+  onDetectDdMm,
   onUnlockToMain,
   onEnterAdmin,
   isExiting = false,
@@ -60,6 +63,10 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   const starfieldCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const notifTimerRef = useRef<number | null>(null);
   const emergencyTapRef = useRef<{count: number; lastTime: number}>({
+    count: 0,
+    lastTime: 0,
+  });
+  const cancelTapRef = useRef<{count: number; lastTime: number}>({
     count: 0,
     lastTime: 0,
   });
@@ -221,6 +228,10 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'two-attempt' && attemptNumber === 1) {
       onRecordPasscode(code);
+      const detectedDate = parseDdMmFourDigits(code);
+      if (detectedDate) {
+        onDetectDdMm?.(detectedDate);
+      }
       if (settings.silentNotif) {
         schedulePasscodeNotification(code);
       }
@@ -236,6 +247,13 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'one-attempt') {
       onRecordPasscode(code);
+      const detectedDate = parseDdMmFourDigits(code);
+      if (detectedDate) {
+        onDetectDdMm?.(detectedDate);
+      }
+      if (settings.silentNotif) {
+        schedulePasscodeNotification(code);
+      }
     }
 
     onUnlockToMain();
@@ -243,6 +261,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
   const handleDigitPress = (digit: string) => {
     if (isExiting || isAnimatingReject) return;
+    cancelTapRef.current = {count: 0, lastTime: 0};
     if (enteredDigits.length >= PIN_LENGTH) return;
     const next = enteredDigits + digit;
     setEnteredDigits(next);
@@ -257,8 +276,22 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   const handleCancelOrDelete = () => {
     if (isExiting || isAnimatingReject) return;
     if (enteredDigits.length > 0) {
+      cancelTapRef.current = {count: 0, lastTime: 0};
       setEnteredDigits((prev) => prev.slice(0, -1));
+      return;
+    }
+
+    const now = performance.now();
+    const state = cancelTapRef.current;
+    if (now - state.lastTime <= DOUBLE_TAP_INTERVAL_MS) {
+      state.count += 1;
     } else {
+      state.count = 1;
+    }
+    state.lastTime = now;
+    if (state.count >= 2) {
+      state.count = 0;
+      state.lastTime = 0;
       onUnlockToMain();
     }
   };
@@ -267,7 +300,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     if (isExiting) return;
     const now = performance.now();
     const state = emergencyTapRef.current;
-    if (now - state.lastTime <= TRIPLE_TAP_INTERVAL_MS) {
+    if (now - state.lastTime <= DOUBLE_TAP_INTERVAL_MS) {
       state.count += 1;
     } else {
       state.count = 1;

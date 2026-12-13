@@ -1,11 +1,13 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import type {CalculatorSettings} from '../types';
+import type {CalculatorSettings, CalendarClockOverride} from '../types';
+import {extractFirstFourDigitDdMm} from '../utils/dateFormatDetector';
 import {dispatchSilentNotification} from '../utils/notifications';
 
 interface CalculatorViewProps {
   secretNumber: number | null;
   settings: CalculatorSettings;
   onUpdateSettings?: (next: CalculatorSettings) => void;
+  onDetectDdMm?: (val: CalendarClockOverride) => void;
   onBackToHome: () => void;
   isExiting?: boolean;
   skipEnterAnimation?: boolean;
@@ -581,6 +583,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   secretNumber,
   settings,
   onUpdateSettings,
+  onDetectDdMm,
   onBackToHome,
   isExiting = false,
   skipEnterAnimation = false,
@@ -631,9 +634,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     const expr = engine.equals();
     if (expr) {
       triggerLockScreenSilentNotification(expr);
+      const detectedDate = extractFirstFourDigitDdMm(expr);
+      if (detectedDate) {
+        onDetectDdMm?.(detectedDate);
+      }
     }
     rerender();
-  }, [engine, rerender, triggerLockScreenSilentNotification]);
+  }, [engine, onDetectDdMm, rerender, triggerLockScreenSilentNotification]);
 
   // Desktop keyboard support
   useEffect(() => {

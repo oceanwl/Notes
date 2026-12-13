@@ -881,8 +881,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </div>
                 </div>
 
-                {/* Compact Controls Beside Screen Mapping: 50% Smaller Joystick & Vertical Size Adjuster Below */}
-                <div className="flex flex-col items-center gap-3.5 select-none w-[82px] sm:w-[104px] shrink-0">
+                {/* Compact Controls Beside Screen Mapping: Joystick & Vertical Size Adjuster Below */}
+                <div className="flex flex-col items-center gap-3.5 select-none w-[92px] sm:w-[114px] shrink-0">
                   {/* Active Target Zone Label */}
                   <div className="flex flex-col items-center text-center w-full gap-0.5">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600">
@@ -893,7 +893,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     </p>
                   </div>
 
-                  {/* Virtual Analog Joystick (reduced by 50%) */}
+                  {/* Virtual Analog Joystick with Larger Thumb Toggle */}
                   <div className="flex flex-col items-center gap-1 w-full">
                     <div
                       ref={joystickBaseRef}
@@ -901,17 +901,17 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       onPointerMove={handleJoystickPointerMove}
                       onPointerUp={handleJoystickPointerUp}
                       onPointerCancel={handleJoystickPointerUp}
-                      className="relative flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-full border-2 border-blue-200/90 bg-gradient-to-b from-blue-50/70 via-slate-50 to-blue-100/50 shadow-inner select-none touch-none cursor-pointer"
+                      className="relative flex h-[72px] w-[72px] sm:h-[92px] sm:w-[92px] items-center justify-center rounded-full border-2 border-blue-200/90 bg-gradient-to-b from-blue-50/70 via-slate-50 to-blue-100/50 shadow-inner select-none touch-none cursor-pointer"
                     >
                       {/* Crosshair guide lines */}
                       <div className="pointer-events-none absolute h-full w-[1px] bg-blue-200/60" />
                       <div className="pointer-events-none absolute w-full h-[1px] bg-blue-200/60" />
 
                       {/* Outer concentric guide circle */}
-                      <div className="pointer-events-none absolute h-10 w-10 sm:h-14 sm:w-14 rounded-full border border-dashed border-blue-300/40" />
+                      <div className="pointer-events-none absolute h-12 w-12 sm:h-16 sm:w-16 rounded-full border border-dashed border-blue-300/40" />
 
                       {/* Inner deadzone circle */}
-                      <div className="pointer-events-none absolute h-4 w-4 sm:h-6 sm:w-6 rounded-full border border-blue-300/50 bg-blue-100/30" />
+                      <div className="pointer-events-none absolute h-6 w-6 sm:h-8 sm:w-8 rounded-full border border-blue-300/50 bg-blue-100/30" />
 
                       {/* Direction Markers & Quick Nudge Buttons around perimeter */}
                       <button
@@ -924,9 +924,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute top-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute top-0.5 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowUp className="h-2.5 w-2.5 stroke-[2.5]" />
+                        <ArrowUp className="h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -939,9 +939,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute bottom-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute bottom-0.5 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowDown className="h-2.5 w-2.5 stroke-[2.5]" />
+                        <ArrowDown className="h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -954,9 +954,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute left-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute left-0.5 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowLeft className="h-2.5 w-2.5 stroke-[2.5]" />
+                        <ArrowLeft className="h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[2.5]" />
                       </button>
 
                       <button
@@ -969,9 +969,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         onPointerUp={stopDirectionHold}
                         onPointerLeave={stopDirectionHold}
                         onPointerCancel={stopDirectionHold}
-                        className="absolute right-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
+                        className="absolute right-0.5 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-blue-600 hover:bg-blue-200/50 active:scale-90 transition"
                       >
-                        <ArrowRight className="h-2.5 w-2.5 stroke-[2.5]" />
+                        <ArrowRight className="h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[2.5]" />
                       </button>
 
                       {/* Joystick Thumb Stick */}
@@ -982,10 +982,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             ? 'none'
                             : 'transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1)',
                         }}
-                        className="pointer-events-none relative z-10 flex h-5 w-5 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white shadow-md ring-1 ring-white/95"
+                        className="pointer-events-none relative z-10 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white shadow-md ring-2 ring-white/95"
                       >
-                        <div className="flex h-3.5 w-3.5 sm:h-5 sm:w-5 items-center justify-center rounded-full border border-blue-400/40 bg-gradient-to-b from-blue-600 to-blue-800 shadow-inner">
-                          <Move className="h-2 w-2 sm:h-3 sm:w-3 text-blue-100" />
+                        <div className="flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-full border border-blue-400/40 bg-gradient-to-b from-blue-600 to-blue-800 shadow-inner">
+                          <Move className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-100" />
                         </div>
                       </div>
                     </div>

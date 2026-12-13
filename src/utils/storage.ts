@@ -1,7 +1,12 @@
-import {DEFAULT_NOTES, DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
+import {
+  DEFAULT_NOTES,
+  DEFAULT_SCREENSHOT_PATH,
+  OBJECTS_LIST_NOTE,
+} from '../data/defaultNotes';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
   type CalculatorSettings,
+  type CalendarClockOverride,
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
@@ -79,6 +84,7 @@ const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
 const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
+const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -266,17 +272,64 @@ export function saveSearchLog(items: SearchLogItem[]): void {
   }
 }
 
+export function loadCalendarClockOverride(): CalendarClockOverride | null {
+  try {
+    const raw = localStorage.getItem(CALENDAR_CLOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.day === 'number' &&
+      typeof parsed.month === 'number' &&
+      parsed.month >= 1 &&
+      parsed.month <= 12 &&
+      parsed.day >= 1 &&
+      parsed.day <= 31
+    ) {
+      return {day: parsed.day, month: parsed.month};
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
 
+export function saveCalendarClockOverride(
+  override: CalendarClockOverride | null,
+): void {
+  try {
+    if (override) {
+      localStorage.setItem(CALENDAR_CLOCK_KEY, JSON.stringify(override));
+    } else {
+      localStorage.removeItem(CALENDAR_CLOCK_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+
+
+const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
 
 export function loadNotes(): NoteItem[] {
   try {
     const raw = localStorage.getItem(NOTES_KEY);
     if (!raw) {
       localStorage.setItem(NOTES_KEY, JSON.stringify(DEFAULT_NOTES));
+      localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
+      if (!localStorage.getItem(OBJECTS_NOTE_MIGRATED_KEY)) {
+        localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
+        if (!parsed.some((n: NoteItem) => n.id === OBJECTS_LIST_NOTE.id)) {
+          const updated = [OBJECTS_LIST_NOTE, ...parsed];
+          saveNotes(updated);
+          return updated;
+        }
+      }
       return parsed;
     }
   } catch {
