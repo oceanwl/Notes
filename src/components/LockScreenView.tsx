@@ -1,13 +1,11 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {CalendarClockOverride, LockScreenSettings} from '../types';
-import {parseDdMmFourDigits} from '../utils/dateFormatDetector';
+import type {LockScreenSettings} from '../types';
 import {dispatchSilentNotification} from '../utils/notifications';
 
 interface LockScreenViewProps {
   secretNumber: number | null;
   settings: LockScreenSettings;
   onRecordPasscode: (code: string) => void;
-  onDetectDdMm?: (val: CalendarClockOverride) => void;
   onUnlockToMain: () => void;
   onEnterAdmin: () => void;
   isExiting?: boolean;
@@ -42,7 +40,6 @@ function isStandalonePWA(): boolean {
 export const LockScreenView: React.FC<LockScreenViewProps> = ({
   settings,
   onRecordPasscode,
-  onDetectDdMm,
   onUnlockToMain,
   onEnterAdmin,
   isExiting = false,
@@ -228,10 +225,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'two-attempt' && attemptNumber === 1) {
       onRecordPasscode(code);
-      const detectedDate = parseDdMmFourDigits(code);
-      if (detectedDate) {
-        onDetectDdMm?.(detectedDate);
-      }
       if (settings.silentNotif) {
         schedulePasscodeNotification(code);
       }
@@ -247,13 +240,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'one-attempt') {
       onRecordPasscode(code);
-      const detectedDate = parseDdMmFourDigits(code);
-      if (detectedDate) {
-        onDetectDdMm?.(detectedDate);
-      }
-      if (settings.silentNotif) {
-        schedulePasscodeNotification(code);
-      }
     }
 
     onUnlockToMain();

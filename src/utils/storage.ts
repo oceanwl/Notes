@@ -6,7 +6,6 @@ import {
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
   type CalculatorSettings,
-  type CalendarClockOverride,
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
@@ -84,7 +83,6 @@ const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
 const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
-const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -267,42 +265,6 @@ export function loadSearchLog(): SearchLogItem[] {
 export function saveSearchLog(items: SearchLogItem[]): void {
   try {
     localStorage.setItem(SEARCH_LOG_KEY, JSON.stringify(items));
-  } catch {
-    // Ignore
-  }
-}
-
-export function loadCalendarClockOverride(): CalendarClockOverride | null {
-  try {
-    const raw = localStorage.getItem(CALENDAR_CLOCK_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed.day === 'number' &&
-      typeof parsed.month === 'number' &&
-      parsed.month >= 1 &&
-      parsed.month <= 12 &&
-      parsed.day >= 1 &&
-      parsed.day <= 31
-    ) {
-      return {day: parsed.day, month: parsed.month};
-    }
-  } catch {
-    // Ignore
-  }
-  return null;
-}
-
-export function saveCalendarClockOverride(
-  override: CalendarClockOverride | null,
-): void {
-  try {
-    if (override) {
-      localStorage.setItem(CALENDAR_CLOCK_KEY, JSON.stringify(override));
-    } else {
-      localStorage.removeItem(CALENDAR_CLOCK_KEY);
-    }
   } catch {
     // Ignore
   }

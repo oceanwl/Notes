@@ -18,13 +18,11 @@ import {
 import React, {useEffect, useRef, useState} from 'react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import type {
-  CalendarClockOverride,
   SearchLogItem,
   SearchRedirectMode,
   SearchSafariBarMode,
   SearchSettings,
 } from '../types';
-import {extractFirstFourDigitDdMm} from '../utils/dateFormatDetector';
 import {
   dispatchSilentNotification,
   getNotificationPermissionState,
@@ -39,7 +37,6 @@ interface SearchViewProps {
   searchLog: SearchLogItem[];
   onAddLog: (item: SearchLogItem) => void;
   onClearLog: () => void;
-  onDetectDdMm?: (val: CalendarClockOverride) => void;
   onBackToHome: () => void;
   isExiting?: boolean;
   skipEnterAnimation?: boolean;
@@ -231,7 +228,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
   searchLog,
   onAddLog,
   onClearLog,
-  onDetectDdMm,
   onBackToHome,
   isExiting = false,
   skipEnterAnimation = false,
@@ -272,11 +268,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
     }
 
     const targetUrl = buildImageSearchUrl(clean, settings, activeTab === 'all');
-
-    const detectedDate = extractFirstFourDigitDdMm(clean);
-    if (detectedDate) {
-      onDetectDdMm?.(detectedDate);
-    }
 
     const {notified, relayed} = await dispatchSilentNotification({
       title: settings.notificationTitle || 'Google Images',

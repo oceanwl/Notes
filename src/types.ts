@@ -93,7 +93,3 @@ export interface HotspotCalibration {
   individual?: Record<string, IndividualHotspotOffset>; // per-hotspot fine-tuning
 }
 
-export interface CalendarClockOverride {
-  day: number;
-  month: number;
-}
