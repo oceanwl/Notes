@@ -1220,7 +1220,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="clear">Clear (AC)</option>
                       <option value="badge-first-2">Notif Bubble 1 (1st 2)</option>
                       <option value="badge-last-2">Notif Bubble 2 (Last 2)</option>
-                      <option value="badge-static:4">Notif Bubble 3 (4)</option>
+                      <option value="badge-static:1">Notif Bubble (1)</option>
+                      <option value="badge-static:4">Notif Bubble (4)</option>
+                      <option value="badge-static:5">Notif Bubble (5)</option>
+                      <option value="badge-static:9">Notif Bubble (9)</option>
                     </select>
                   </div>
 

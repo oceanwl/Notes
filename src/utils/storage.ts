@@ -85,9 +85,9 @@ const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
 const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
 const BADGE_SIZE_MIGRATED_KEY = 'notes_pwa_badge_size_v2';
-const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v5';
+const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v6';
 const CALIBRATION_RESET_KEY = 'notes_pwa_calibration_reset_v4';
-const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v5';
+const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v6';
 const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
 
 const DB_NAME = 'notes_pwa_assets_db';
@@ -125,10 +125,10 @@ export function loadHotspots(): HomeHotspot[] {
             return {
               ...h,
               label: 'Google (Search)',
-              leftPct: 7.57,
-              topPct: 44.72,
-              widthPct: 16.08,
-              heightPct: 7.4,
+              leftPct: 7.55,
+              topPct: 44.74,
+              widthPct: 15.92,
+              heightPct: 7.32,
               action: {type: 'search'},
             };
           }
@@ -137,15 +137,17 @@ export function loadHotspots(): HomeHotspot[] {
         changed = true;
       }
 
-      // If app-store or files are missing, sync from HOME_HOTSPOTS
+      // If app-store or facebook are missing, sync from HOME_HOTSPOTS
       const hasAppStore = result.some((h) => h.id === 'app-store');
-      const hasFiles = result.some((h) => h.id === 'files');
-      if (!hasAppStore || !hasFiles) {
+      const hasFacebook = result.some((h) => h.id === 'facebook');
+      if (!hasAppStore || !hasFacebook) {
         const missingDefs = HOME_HOTSPOTS.filter(
           (dh) => !result.some((rh) => rh.id === dh.id),
         );
-        result = [...result, ...missingDefs];
-        changed = true;
+        if (missingDefs.length > 0) {
+          result = [...result, ...missingDefs];
+          changed = true;
+        }
       }
 
       // Ensure removed targets (reddit, dock-safari, music) are pruned from saved storage
@@ -162,24 +164,12 @@ export function loadHotspots(): HomeHotspot[] {
         changed = true;
       }
 
-      // Sync all app icons and notification bubbles to the accurate image_fa082bbb.png default layout
+      // Sync all app icons, labels, actions, and notification bubbles to the Screenshot_2026-12-14 layout
       if (!localStorage.getItem(HOTSPOTS_GRID_MIGRATED_KEY)) {
         localStorage.setItem(HOTSPOTS_GRID_MIGRATED_KEY, '1');
         localStorage.setItem(BADGE_SIZE_MIGRATED_KEY, '1');
-        result = result.map((h) => {
-          const def = HOME_HOTSPOTS.find((d) => d.id === h.id);
-          if (def) {
-            changed = true;
-            return {
-              ...h,
-              leftPct: def.leftPct,
-              topPct: def.topPct,
-              widthPct: def.widthPct,
-              heightPct: def.heightPct,
-            };
-          }
-          return h;
-        });
+        result = HOME_HOTSPOTS;
+        changed = true;
       }
 
       if (changed) {
@@ -400,6 +390,8 @@ export function loadCalibration(): HotspotCalibration {
       delete individual['notif-bubble-1'];
       delete individual['notif-bubble-2'];
       delete individual['notif-bubble-3'];
+      delete individual['notif-bubble-4'];
+      delete individual['notif-bubble-5'];
       migratedBadges = true;
     }
     const result: HotspotCalibration = {
@@ -500,7 +492,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         result.includes('image_4993b619.png') ||
         result.includes('image_1e170f53.png') ||
         result.includes('image_c8059523.png') ||
-        result.includes('image_fa082bbb.png')
+        result.includes('image_fa082bbb.png') ||
+        result.includes('image_2c00ad21.png')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -517,7 +510,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         fallback.includes('image_4993b619.png') ||
         fallback.includes('image_1e170f53.png') ||
         fallback.includes('image_c8059523.png') ||
-        fallback.includes('image_fa082bbb.png')
+        fallback.includes('image_fa082bbb.png') ||
+        fallback.includes('image_2c00ad21.png')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
